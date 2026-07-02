@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
   ArrowUpDown,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { currency } from "@/lib/format";
+import { getProductMedia, hasProductMedia } from "@/lib/product-media";
 import type { Client, Product, ProductFormData, QuoteFormData, UserRole } from "@/lib/types";
 
 type ProductsViewProps = {
@@ -175,14 +177,10 @@ function categoryClass(tag: string) {
   return "bg-black/[0.04] text-ink/70";
 }
 
-function canDisplayImage(imageUrl?: string | null) {
-  if (!imageUrl) return false;
-  return imageUrl.startsWith("http://") || imageUrl.startsWith("https://") || imageUrl.startsWith("/");
-}
 
 function matchesFilter(product: Product, filter: QuickFilter) {
   const text = normalizeText(`${product.name} ${product.category} ${product.sku} ${(product.tags ?? []).join(" ")}`);
-  const hasImage = Boolean(product.imageUrl);
+  const hasImage = hasProductMedia(product);
   const isActive = product.active !== false;
 
   if (filter === "todos") return true;
@@ -260,7 +258,7 @@ export function ProductsView({
 
   const hasQuoteClient = Boolean(quoteClientId);
   const activeCount = products.filter((product) => product.active !== false).length;
-  const photoCount = products.filter((product) => product.imageUrl).length;
+  const photoCount = products.filter(hasProductMedia).length;
 
   function openNewProduct() {
     setEditingProduct(null);
@@ -577,7 +575,7 @@ export function ProductsView({
         {filteredProducts.map((product) => {
           const isActive = product.active !== false;
           const tags = tagList(product);
-          const showImage = canDisplayImage(product.imageUrl);
+          const media = getProductMedia(product);
           const isActionOpen = actionProductId === product.id;
 
           return (
@@ -591,11 +589,15 @@ export function ProductsView({
             >
               <div className="flex min-h-full flex-col">
                 <div className="relative flex aspect-[4/3] min-h-[190px] items-center justify-center overflow-hidden border-b border-black/10 bg-black/[0.03] sm:min-h-[220px]">
-                  {showImage ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img alt={product.name} className="h-full w-full object-cover" src={product.imageUrl ?? ""} />
-                  ) : (
-                    <div className="grid justify-items-center gap-3 px-5 text-center text-sm font-bold text-ink/45">
+                  <Image
+                    alt={product.name}
+                    className="h-full w-full object-cover"
+                    fill
+                    sizes="(min-width: 1536px) 25vw, (min-width: 768px) 50vw, 100vw"
+                    src={media.thumb}
+                  />
+                  {!media.hasMedia && (
+                    <div className="absolute inset-0 grid justify-items-center gap-3 bg-white/70 px-5 py-14 text-center text-sm font-bold text-ink/45">
                       <ImageIcon className="h-10 w-10" />
                       Foto pendente
                     </div>
@@ -612,7 +614,7 @@ export function ProductsView({
                       <div className="flex shrink-0 items-center gap-1">
                         {product.featured && <span className="rounded-md bg-maize/25 px-2 py-1 text-xs font-bold text-ink">Herói</span>}
                         {product.favorite && <Star className="h-4 w-4 fill-maize text-maize" />}
-                        {showImage && <span className="rounded-md bg-leaf/10 px-2 py-1 text-xs font-bold text-leaf">Com imagem</span>}
+                        {media.hasMedia && <span className="rounded-md bg-leaf/10 px-2 py-1 text-xs font-bold text-leaf">Com imagem</span>}
                       </div>
                     </div>
                   </div>

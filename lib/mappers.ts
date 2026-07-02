@@ -31,6 +31,9 @@ export type ProductRow = {
   b2b_price?: number | string | null;
   b2c_price?: number | string | null;
   image_url?: string | null;
+  hero_image?: string | null;
+  thumbnail?: string | null;
+  gallery_images?: string[] | null;
   tags?: string[] | null;
   featured?: boolean | null;
   favorite?: boolean | null;
@@ -114,6 +117,9 @@ export function mapProductToProduct(row: ProductRow): Product {
     b2bPrice: row.b2b_price == null ? null : toNumber(row.b2b_price),
     b2cPrice,
     imageUrl: row.image_url ?? null,
+    heroImage: row.hero_image ?? null,
+    thumbnail: row.thumbnail ?? null,
+    galleryImages: row.gallery_images ?? [],
     tags: row.tags ?? [],
     featured: row.featured ?? false,
     favorite: row.favorite ?? false

@@ -53,6 +53,9 @@ export type Product = {
   b2bPrice?: number | null;
   b2cPrice?: number | null;
   imageUrl?: string | null;
+  heroImage?: string | null;
+  thumbnail?: string | null;
+  galleryImages?: string[];
   tags?: string[];
   featured?: boolean;
   favorite?: boolean;
@@ -68,6 +71,9 @@ export type ProductFormData = {
   b2bPrice?: number | null;
   b2cPrice?: number | null;
   imageUrl?: string | null;
+  heroImage?: string | null;
+  thumbnail?: string | null;
+  galleryImages?: string[];
   tags?: string[];
   featured?: boolean;
   favorite?: boolean;
