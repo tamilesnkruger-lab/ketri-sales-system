@@ -71,6 +71,9 @@ const emptyProductForm: ProductFormData = {
   b2cPrice: null,
   costPrice: null,
   imageUrl: "",
+  heroImage: null,
+  thumbnail: null,
+  galleryImages: [],
   tags: [],
   featured: false,
   favorite: false,
@@ -112,7 +115,10 @@ function formFromProduct(product: Product): ProductFormData {
     b2cPrice: product.b2cPrice ?? product.price,
     costPrice: product.costPrice ?? null,
     imageUrl: product.imageUrl ?? "",
-    tags: product.tags ?? [],
+    heroImage: product.heroImage ?? null,
+    thumbnail: product.thumbnail ?? null,
+    galleryImages: product.galleryImages ?? [],
+    tags: uniqueLabels(product.tags ?? []),
     featured: product.featured ?? false,
     favorite: product.favorite ?? false,
     stockStatus: product.stockStatus === "pronto" ? "disponivel" : product.stockStatus
@@ -142,19 +148,34 @@ function productWholesalePrice(product: Product) {
   return getProductWholesalePrice(product.sku);
 }
 
+function uniqueLabels(values: string[], limit?: number) {
+  const seen = new Set<string>();
+  const unique = values.filter((value) => {
+    const label = value.trim();
+    const key = normalizeText(label);
+
+    if (!label || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return typeof limit === "number" ? unique.slice(0, limit) : unique;
+}
+
 function tagList(product: Product) {
-  const derived = new Set(product.tags ?? []);
+  const derived = [...(product.tags ?? [])];
   const text = normalizeText(`${product.category} ${product.name}`);
+  const categoryKey = normalizeText(product.category);
 
-  if (text.includes("gat") || text.includes("felin")) derived.add("Gateiros");
-  if (text.includes("cao") || text.includes("cachorro") || text.includes("canin")) derived.add("Cachorros");
-  if (text.includes("enriquec")) derived.add("Enriquecimento");
-  if (text.includes("decor") || text.includes("wall art")) derived.add("Decoração");
-  if (text.includes("passeio") || text.includes("coleira")) derived.add("Passeio");
-  if (text.includes("clinic") || text.includes("vet")) derived.add("Clínicas");
-  if (text.includes("personal")) derived.add("Personalizados");
+  if (text.includes("gat") || text.includes("felin")) derived.push("Gateiros");
+  if (text.includes("cao") || text.includes("cachorro") || text.includes("canin")) derived.push("Cachorros");
+  if (text.includes("enriquec")) derived.push("Enriquecimento");
+  if (text.includes("decor") || text.includes("wall art")) derived.push("Decoração");
+  if (text.includes("passeio") || text.includes("coleira")) derived.push("Passeio");
+  if (text.includes("clinic") || text.includes("vet")) derived.push("Clínicas");
+  if (text.includes("personal")) derived.push("Personalizados");
 
-  return Array.from(derived).slice(0, 4);
+  return uniqueLabels(derived.filter((tag) => normalizeText(tag) !== categoryKey), 4);
 }
 
 function stockLabel(status: Product["stockStatus"]) {
@@ -249,6 +270,32 @@ function matchesFilter(product: Product, filter: QuickFilter) {
   return true;
 }
 
+
+function ProductImagePreview({ label, src }: { label: string; src?: string | null }) {
+  const [hasError, setHasError] = useState(false);
+  const imagePath = src?.trim() ?? "";
+  const canPreview = imagePath.startsWith("/");
+
+  useEffect(() => {
+    setHasError(false);
+  }, [imagePath]);
+
+  return (
+    <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-black/10 bg-black/[0.03]">
+      {imagePath && canPreview && !hasError ? (
+        <Image alt={label} className="object-cover" fill sizes="220px" src={imagePath} onError={() => setHasError(true)} />
+      ) : (
+        <div className="absolute inset-0 grid place-items-center px-4 text-center text-xs font-bold text-ink/45">
+          <span className="grid justify-items-center gap-2">
+            <ImageIcon className="h-7 w-7" />
+            {imagePath ? "Imagem não encontrada" : "Sem imagem"}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function sortProducts(products: Product[], sort: SortKey) {
   return [...products].sort((a, b) => {
     if (sort === "category") return a.category.localeCompare(b.category) || a.name.localeCompare(b.name);
@@ -270,7 +317,6 @@ export function ProductsView({
   role,
   onCreateProduct,
   onCreateQuote,
-  onDeleteProduct,
   onSetProductActive,
   onUpdateProduct
 }: ProductsViewProps) {
@@ -362,7 +408,7 @@ export function ProductsView({
   function updateTags(value: string) {
     setForm((current) => ({
       ...current,
-      tags: value.split(",").map((tag) => tag.trim()).filter(Boolean)
+      tags: uniqueLabels(value.split(","))
     }));
   }
 
@@ -551,95 +597,185 @@ Disponibilidade: ${stockLabel(product.stockStatus)}`
         </div>
       )}
 
-      {canManage && isFormOpen && (
-        <form className="grid gap-4 rounded-lg border border-black/10 bg-white p-4" onSubmit={handleSubmit}>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h3 className="text-base font-bold text-ink">
-                {editingProduct ? "Editar produto" : "Novo produto"}
-              </h3>
-              <p className="text-sm text-ink/55">Campos comerciais do catálogo e dados internos de administração.</p>
+      {canManage && isFormOpen && (() => {
+        const previewProduct: Product = {
+          id: editingProduct?.id ?? "preview-product",
+          sku: form.sku || editingProduct?.sku || "PREVIEW",
+          name: form.name || editingProduct?.name || "Produto",
+          category: form.category || editingProduct?.category || "Categoria",
+          price: form.price,
+          stockStatus: form.stockStatus,
+          imageUrl: form.imageUrl,
+          heroImage: form.heroImage,
+          thumbnail: form.thumbnail,
+          galleryImages: form.galleryImages ?? [],
+          tags: form.tags,
+          featured: form.featured,
+          favorite: form.favorite
+        };
+        const mediaPreview = getProductMedia(previewProduct);
+        const mainPreview = form.imageUrl?.trim() || (mediaPreview.hasMedia ? mediaPreview.hero : "");
+        const galleryPreview = Array.from({ length: 3 }, (_, index) => (form.galleryImages?.[index] ?? mediaPreview.gallery[index] ?? ""));
+        const activeLabel = editingProduct?.active === false ? "Inativo" : "Ativo";
+
+        return (
+          <form className="grid gap-5 rounded-lg border border-black/10 bg-white p-4" onSubmit={handleSubmit}>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-ink">
+                  {editingProduct ? "Editar produto" : "Novo produto"}
+                </h3>
+                <p className="text-sm text-ink/55">Campos comerciais do catálogo e dados internos de administração.</p>
+              </div>
+              <button className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/10" onClick={closeForm} type="button">
+                <X className="h-4 w-4" />
+              </button>
             </div>
-            <button className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/10" onClick={closeForm} type="button">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
 
-          {formError && (
-            <div className="rounded-lg border border-coral/30 bg-coral/10 px-3 py-2 text-sm font-semibold text-coral">
-              {formError}
+            {formError && (
+              <div className="rounded-lg border border-coral/30 bg-coral/10 px-3 py-2 text-sm font-semibold text-coral">
+                {formError}
+              </div>
+            )}
+
+            {!isRealSession && (
+              <div className="rounded-lg border border-maize/40 bg-maize/15 px-3 py-2 text-sm font-semibold text-ink">
+                Modo demonstração: entre com Supabase para salvar produtos reais.
+              </div>
+            )}
+
+            <section className="grid gap-3 rounded-lg border border-black/10 p-4">
+              <div>
+                <h4 className="text-sm font-bold text-ink">Dados básicos</h4>
+                <p className="text-xs font-semibold text-ink/45">Identificação comercial usada nos cards e orçamentos.</p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-6">
+                <label className="grid gap-1 text-sm font-semibold text-ink/70">
+                  Código
+                  <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={form.sku} onChange={(event) => setForm((current) => ({ ...current, sku: event.target.value }))} />
+                </label>
+                <label className="grid gap-1 text-sm font-semibold text-ink/70 md:col-span-2">
+                  Nome do produto
+                  <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
+                </label>
+                <label className="grid gap-1 text-sm font-semibold text-ink/70">
+                  Categoria
+                  <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} />
+                </label>
+                <label className="grid gap-1 text-sm font-semibold text-ink/70 md:col-span-2">
+                  Tags
+                  <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={(form.tags ?? []).join(", ")} onChange={(event) => updateTags(event.target.value)} />
+                </label>
+                <label className="grid gap-1 text-sm font-semibold text-ink/70 md:col-span-6">
+                  Descrição
+                  <textarea className="min-h-20 rounded-lg border border-black/10 px-3 py-2 text-sm font-normal text-ink/65" readOnly value={editingProduct ? productDescription(editingProduct) : "Descrição em desenvolvimento."} />
+                  <span className="text-xs font-semibold text-ink/45">Campo preparado para exibição comercial; o cadastro atual ainda não possui coluna persistente de descrição.</span>
+                </label>
+              </div>
+            </section>
+
+            <section className="grid gap-3 rounded-lg border border-black/10 p-4">
+              <div>
+                <h4 className="text-sm font-bold text-ink">Preços</h4>
+                <p className="text-xs font-semibold text-ink/45">Valores exibidos comercialmente; custo permanece restrito ao Admin.</p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-4">
+                <label className="grid gap-1 text-sm font-semibold text-ink/70">
+                  Unidade
+                  <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" min="0" step="0.01" type="number" value={form.b2cPrice ?? form.price} onChange={(event) => setForm((current) => ({ ...current, b2cPrice: Number(event.target.value), price: Number(event.target.value) }))} />
+                </label>
+                <label className="grid gap-1 text-sm font-semibold text-ink/70">
+                  Revenda
+                  <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" min="0" step="0.01" type="number" value={form.b2bPrice ?? ""} onChange={(event) => setForm((current) => ({ ...current, b2bPrice: event.target.value === "" ? null : Number(event.target.value) }))} />
+                </label>
+                <label className="grid gap-1 text-sm font-semibold text-ink/70">
+                  Atacado
+                  <input className="h-10 rounded-lg border border-black/10 bg-black/[0.025] px-3 text-sm font-normal text-ink/60" readOnly value={editingProduct ? displayPrice(productWholesalePrice(editingProduct)) : "Tabela oficial"} />
+                </label>
+                <label className="grid gap-1 text-sm font-semibold text-ink/70">
+                  Custo
+                  <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" min="0" step="0.01" type="number" value={form.costPrice ?? ""} onChange={(event) => setForm((current) => ({ ...current, costPrice: event.target.value === "" ? null : Number(event.target.value) }))} />
+                </label>
+              </div>
+            </section>
+
+            <section className="grid gap-4 rounded-lg border border-black/10 p-4">
+              <div>
+                <h4 className="text-sm font-bold text-ink">Imagens do produto</h4>
+                <p className="text-xs font-semibold text-ink/45">Não há upload persistente configurado; use caminhos oficiais do catálogo.</p>
+              </div>
+              <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
+                <ProductImagePreview label="Foto principal" src={mainPreview} />
+                <div className="grid content-start gap-2">
+                  <label className="grid gap-1 text-sm font-semibold text-ink/70">
+                    Foto principal
+                    <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" placeholder={`/products/${form.sku || "CODIGO"}/hero.webp`} value={form.imageUrl ?? ""} onChange={(event) => setForm((current) => ({ ...current, imageUrl: event.target.value }))} />
+                  </label>
+                  <p className="text-xs font-semibold text-ink/45">Para imagens locais do catálogo, use caminhos como /products/CODIGO/hero.webp.</p>
+                  {(form.imageUrl ?? "").trim() && (
+                    <button className="inline-flex h-9 w-fit items-center justify-center rounded-lg border border-black/10 px-3 text-xs font-bold text-ink" onClick={() => setForm((current) => ({ ...current, imageUrl: "" }))} type="button">
+                      Limpar campo
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-3">
+                {galleryPreview.map((image, index) => (
+                  <div key={`gallery-${index}`} className="grid gap-2 rounded-lg bg-black/[0.025] p-3">
+                    <ProductImagePreview label={`Galeria ${index + 1}`} src={image} />
+                    <label className="grid gap-1 text-xs font-bold uppercase text-ink/45">
+                      gallery-{index + 1}
+                      <input className="h-9 rounded-lg border border-black/10 bg-white px-3 text-sm font-normal normal-case text-ink/70" placeholder={`/products/${form.sku || "CODIGO"}/gallery-${index + 1}.webp`} readOnly value={image} />
+                    </label>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs font-semibold text-ink/45">As imagens da galeria podem usar caminhos como /products/CODIGO/gallery-1.webp. No ambiente real atual, somente a foto principal é persistida pelo cadastro; a galeria oficial continua vindo do acervo/manifesto de mídia.</p>
+            </section>
+
+            <section className="grid gap-3 rounded-lg border border-black/10 p-4">
+              <div>
+                <h4 className="text-sm font-bold text-ink">Status</h4>
+                <p className="text-xs font-semibold text-ink/45">Controle de disponibilidade e destaques comerciais.</p>
+              </div>
+              <div className="grid gap-3 md:grid-cols-[180px_1fr] md:items-end">
+                <label className="grid gap-1 text-sm font-semibold text-ink/70">
+                  Disponibilidade
+                  <select className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={form.stockStatus === "pronto" ? "disponivel" : form.stockStatus} onChange={(event) => setForm((current) => ({ ...current, stockStatus: event.target.value as ProductFormData["stockStatus"] }))}>
+                    <option value="disponivel">Disponível</option>
+                    <option value="sob encomenda">Sob encomenda</option>
+                    <option value="indisponivel">Indisponível</option>
+                    <option value="em producao">Em produção</option>
+                  </select>
+                </label>
+                <div className="flex flex-wrap gap-4 text-sm font-semibold text-ink/70">
+                  <label className="inline-flex items-center gap-2">
+                    <input checked={form.featured ?? false} className="h-4 w-4 accent-leaf" type="checkbox" onChange={(event) => setForm((current) => ({ ...current, featured: event.target.checked }))} />
+                    Produto Herói
+                  </label>
+                  <label className="inline-flex items-center gap-2">
+                    <input checked={form.favorite ?? false} className="h-4 w-4 accent-leaf" type="checkbox" onChange={(event) => setForm((current) => ({ ...current, favorite: event.target.checked }))} />
+                    Favorito
+                  </label>
+                  {editingProduct && (
+                    <button className="inline-flex h-9 items-center justify-center rounded-lg border border-black/10 px-3 text-xs font-bold text-ink" onClick={() => onSetProductActive(editingProduct, editingProduct.active === false)} type="button">
+                      {activeLabel}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
+
+            <div className="flex justify-end">
+              <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-leaf px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60" disabled={isSaving} type="submit">
+                <Check className="h-4 w-4" />
+                {isSaving ? "Salvando..." : "Salvar produto"}
+              </button>
             </div>
-          )}
-
-          {!isRealSession && (
-            <div className="rounded-lg border border-maize/40 bg-maize/15 px-3 py-2 text-sm font-semibold text-ink">
-              Modo demonstração: entre com Supabase para salvar produtos reais.
-            </div>
-          )}
-
-          <div className="grid gap-3 md:grid-cols-6">
-            <label className="grid gap-1 text-sm font-semibold text-ink/70">
-              Código
-              <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={form.sku} onChange={(event) => setForm((current) => ({ ...current, sku: event.target.value }))} />
-            </label>
-            <label className="grid gap-1 text-sm font-semibold text-ink/70 md:col-span-2">
-              Produto
-              <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
-            </label>
-            <label className="grid gap-1 text-sm font-semibold text-ink/70">
-              Categoria
-              <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} />
-            </label>
-            <label className="grid gap-1 text-sm font-semibold text-ink/70">
-              Preço B2B
-              <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" min="0" step="0.01" type="number" value={form.b2bPrice ?? ""} onChange={(event) => setForm((current) => ({ ...current, b2bPrice: event.target.value === "" ? null : Number(event.target.value) }))} />
-            </label>
-            <label className="grid gap-1 text-sm font-semibold text-ink/70">
-              Preço B2C
-              <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" min="0" step="0.01" type="number" value={form.b2cPrice ?? form.price} onChange={(event) => setForm((current) => ({ ...current, b2cPrice: Number(event.target.value), price: Number(event.target.value) }))} />
-            </label>
-          </div>
-
-          <div className="grid gap-3 md:grid-cols-[160px_160px_1fr_160px_160px] md:items-end">
-            <label className="grid gap-1 text-sm font-semibold text-ink/70">
-              Custo
-              <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" min="0" step="0.01" type="number" value={form.costPrice ?? ""} onChange={(event) => setForm((current) => ({ ...current, costPrice: event.target.value === "" ? null : Number(event.target.value) }))} />
-            </label>
-            <label className="grid gap-1 text-sm font-semibold text-ink/70">
-              Disponibilidade
-              <select className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={form.stockStatus === "pronto" ? "disponivel" : form.stockStatus} onChange={(event) => setForm((current) => ({ ...current, stockStatus: event.target.value as ProductFormData["stockStatus"] }))}>
-                <option value="disponivel">Disponível</option>
-                <option value="sob encomenda">Sob encomenda</option>
-                <option value="indisponivel">Indisponível</option>
-                <option value="em producao">Em produção</option>
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm font-semibold text-ink/70">
-              Foto principal
-              <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={form.imageUrl ?? ""} onChange={(event) => setForm((current) => ({ ...current, imageUrl: event.target.value }))} />
-            </label>
-            <label className="grid gap-1 text-sm font-semibold text-ink/70">
-              Tags
-              <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" value={(form.tags ?? []).join(", ")} onChange={(event) => updateTags(event.target.value)} />
-            </label>
-            <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-leaf px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60" disabled={isSaving} type="submit">
-              <Check className="h-4 w-4" />
-              {isSaving ? "Salvando..." : "Salvar"}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-4 text-sm font-semibold text-ink/70">
-            <label className="inline-flex items-center gap-2">
-              <input checked={form.featured ?? false} className="h-4 w-4 accent-leaf" type="checkbox" onChange={(event) => setForm((current) => ({ ...current, featured: event.target.checked }))} />
-              Produto Herói
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input checked={form.favorite ?? false} className="h-4 w-4 accent-leaf" type="checkbox" onChange={(event) => setForm((current) => ({ ...current, favorite: event.target.checked }))} />
-              Favorito
-            </label>
-          </div>
-        </form>
-      )}
+          </form>
+        );
+      })()}
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {filteredProducts.map((product) => {
@@ -683,7 +819,6 @@ Disponibilidade: ${stockLabel(product.stockStatus)}`
                       <div className="flex shrink-0 items-center gap-1">
                         {product.featured && <span className="rounded-md bg-maize/25 px-2 py-1 text-xs font-bold text-ink">Herói</span>}
                         {product.favorite && <Star className="h-4 w-4 fill-maize text-maize" />}
-                        {media.hasMedia && <span className="rounded-md bg-leaf/10 px-2 py-1 text-xs font-bold text-leaf">Com imagem</span>}
                       </div>
                     </div>
                   </div>
@@ -706,18 +841,18 @@ Disponibilidade: ${stockLabel(product.stockStatus)}`
                     )}
                   </div>
 
-                  <div className="mt-4 grid gap-3 rounded-lg bg-black/[0.025] p-4 sm:grid-cols-3">
-                    <div className="min-w-0">
+                  <div className="mt-4 grid gap-2 rounded-lg bg-black/[0.025] p-4">
+                    <div className="flex min-w-0 items-start justify-between gap-3">
                       <p className="text-xs font-bold uppercase text-ink/40">Unidade</p>
-                      <p className="mt-1 break-words text-sm font-bold text-ink sm:text-base">{displayPrice(productB2cPrice(product))}</p>
+                      <p className="text-right text-sm font-bold text-ink">{displayPrice(productB2cPrice(product))}</p>
                     </div>
-                    <div className="min-w-0">
+                    <div className="flex min-w-0 items-start justify-between gap-3">
                       <p className="text-xs font-bold uppercase text-ink/40">Revenda</p>
-                      <p className="mt-1 break-words text-sm font-bold text-ink sm:text-base">{displayPrice(productB2bPrice(product))}</p>
+                      <p className="text-right text-sm font-bold text-ink">{displayPrice(productB2bPrice(product))}</p>
                     </div>
-                    <div className="min-w-0">
+                    <div className="flex min-w-0 items-start justify-between gap-3">
                       <p className="text-xs font-bold uppercase text-ink/40">Atacado</p>
-                      <p className="mt-1 break-words text-sm font-bold text-ink sm:text-base">{displayPrice(productWholesalePrice(product))}</p>
+                      <p className="text-right text-sm font-bold text-ink">{displayPrice(productWholesalePrice(product))}</p>
                     </div>
                   </div>
 
