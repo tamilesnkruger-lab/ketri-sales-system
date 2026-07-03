@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import clsx from "clsx";
 import { currency } from "@/lib/format";
+import { getProductWholesalePrice } from "@/lib/product-commercial-pricing";
 import { getProductMedia, hasProductMedia } from "@/lib/product-media";
 import type { Client, Product, ProductFormData, QuoteFormData, UserRole } from "@/lib/types";
 
@@ -87,8 +88,8 @@ const quickFilters: { id: QuickFilter; label: string }[] = [
 const sortOptions: { id: SortKey; label: string }[] = [
   { id: "name", label: "Nome" },
   { id: "category", label: "Categoria" },
-  { id: "b2bPrice", label: "Preço B2B" },
-  { id: "b2cPrice", label: "Preço B2C" },
+  { id: "b2bPrice", label: "Revenda" },
+  { id: "b2cPrice", label: "Unidade" },
   { id: "sku", label: "Código" },
   { id: "bestSellers", label: "Mais vendidos" },
   { id: "recent", label: "Mais recentes" }
@@ -128,6 +129,10 @@ function productB2cPrice(product: Product) {
 
 function productB2bPrice(product: Product) {
   return product.b2bPrice ?? null;
+}
+
+function productWholesalePrice(product: Product) {
+  return getProductWholesalePrice(product.sku);
 }
 
 function tagList(product: Product) {
@@ -338,7 +343,7 @@ export function ProductsView({
   async function copyProductInfo(product: Product, mode: "summary" | "description") {
     const text =
       mode === "summary"
-        ? `${product.name}\nCódigo: ${product.sku}\nCategoria: ${product.category}\nPreço B2B: ${displayPrice(productB2bPrice(product))}\nPreço B2C: ${displayPrice(productB2cPrice(product))}\nDisponibilidade: ${stockLabel(product.stockStatus)}`
+        ? `${product.name}\nCódigo: ${product.sku}\nCategoria: ${product.category}\nUnidade: ${displayPrice(productB2cPrice(product))}\nRevenda: ${displayPrice(productB2bPrice(product))}\nAtacado: ${displayPrice(productWholesalePrice(product))}\nDisponibilidade: ${stockLabel(product.stockStatus)}`
         : `${product.name}: produto da categoria ${product.category}. Disponibilidade: ${stockLabel(product.stockStatus)}.`;
 
     try {
@@ -637,20 +642,18 @@ export function ProductsView({
                     )}
                   </div>
 
-                  <div className="mt-4 grid gap-2 rounded-lg bg-black/[0.025] p-3 sm:grid-cols-3">
-                    {canManage && (
-                      <div>
-                        <p className="text-xs font-bold uppercase text-ink/40">Custo</p>
-                        <p className="text-base font-bold text-ink">{displayPrice(product.costPrice)}</p>
-                      </div>
-                    )}
-                    <div>
-                      <p className="text-xs font-bold uppercase text-ink/40">Preço B2B</p>
-                      <p className="text-base font-bold text-ink">{displayPrice(productB2bPrice(product))}</p>
+                  <div className="mt-4 grid gap-3 rounded-lg bg-black/[0.025] p-4 sm:grid-cols-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold uppercase text-ink/40">Unidade</p>
+                      <p className="mt-1 break-words text-sm font-bold text-ink sm:text-base">{displayPrice(productB2cPrice(product))}</p>
                     </div>
-                    <div>
-                      <p className="text-xs font-bold uppercase text-ink/40">Preço B2C</p>
-                      <p className="text-base font-bold text-ink">{displayPrice(productB2cPrice(product))}</p>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold uppercase text-ink/40">Revenda</p>
+                      <p className="mt-1 break-words text-sm font-bold text-ink sm:text-base">{displayPrice(productB2bPrice(product))}</p>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold uppercase text-ink/40">Atacado</p>
+                      <p className="mt-1 break-words text-sm font-bold text-ink sm:text-base">{displayPrice(productWholesalePrice(product))}</p>
                     </div>
                   </div>
 
