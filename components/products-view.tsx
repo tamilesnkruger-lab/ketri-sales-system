@@ -6,17 +6,13 @@ import {
   ArrowUpDown,
   Check,
   Copy,
+  Eye,
   Filter,
-  History,
   ImageIcon,
-  MoreVertical,
   PackagePlus,
   Pencil,
   Plus,
-  Power,
-  Share2,
   Star,
-  Trash2,
   X
 } from "lucide-react";
 import clsx from "clsx";
@@ -54,6 +50,17 @@ type QuickFilter =
   | "inativos";
 
 type SortKey = "name" | "category" | "b2bPrice" | "b2cPrice" | "sku" | "bestSellers" | "recent";
+
+type ProductDetailsFields = Product & {
+  description?: string | null;
+  material?: string | null;
+  dimensions?: string | null;
+  weight?: string | null;
+  colors?: string[] | string | null;
+  observations?: string | null;
+  productionTime?: string | null;
+  kitNames?: string[];
+};
 
 const emptyProductForm: ProductFormData = {
   sku: "",
@@ -182,6 +189,44 @@ function categoryClass(tag: string) {
   return "bg-black/[0.04] text-ink/70";
 }
 
+function productDescription(product: Product) {
+  const details = product as ProductDetailsFields;
+  return details.description?.trim() || "Descrição em desenvolvimento.";
+}
+
+function formatDetailValue(value: string[] | string | null | undefined) {
+  if (Array.isArray(value)) return value.filter(Boolean).join(", ");
+  return value?.trim() ?? "";
+}
+
+function productInformation(product: Product) {
+  const details = product as ProductDetailsFields;
+
+  return [
+    { label: "Material", value: formatDetailValue(details.material) },
+    { label: "Dimensões", value: formatDetailValue(details.dimensions) },
+    { label: "Peso", value: formatDetailValue(details.weight) },
+    { label: "Cores", value: formatDetailValue(details.colors) },
+    { label: "Observações", value: formatDetailValue(details.observations) },
+    { label: "Tempo de produção", value: formatDetailValue(details.productionTime) }
+  ].filter((item) => item.value.length > 0);
+}
+
+function productIdealTargets(product: Product) {
+  return tagList(product);
+}
+
+function productKitNames(product: Product) {
+  return (product as ProductDetailsFields).kitNames?.filter(Boolean) ?? [];
+}
+
+function productPricesText(product: Product) {
+  return [
+    `Unidade: ${displayPrice(productB2cPrice(product))}`,
+    `Revenda: ${displayPrice(productB2bPrice(product))}`,
+    `Atacado: ${displayPrice(productWholesalePrice(product))}`
+  ].join("\n");
+}
 
 function matchesFilter(product: Product, filter: QuickFilter) {
   const text = normalizeText(`${product.name} ${product.category} ${product.sku} ${(product.tags ?? []).join(" ")}`);
@@ -238,7 +283,8 @@ export function ProductsView({
   const [isSaving, setIsSaving] = useState(false);
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("todos");
   const [sortKey, setSortKey] = useState<SortKey>("name");
-  const [actionProductId, setActionProductId] = useState<string | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedMediaSrc, setSelectedMediaSrc] = useState<string | null>(null);
   const manageableClients = useMemo(
     () => (role === "admin" ? clients : clients.filter((client) => client.sellerId === currentSellerId)),
     [clients, currentSellerId, role]
@@ -250,6 +296,20 @@ export function ProductsView({
       setQuoteClientId("");
     }
   }, [manageableClients, quoteClientId]);
+
+  useEffect(() => {
+    if (!selectedProduct) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setSelectedProduct(null);
+        setSelectedMediaSrc(null);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedProduct]);
 
   const filteredProducts = useMemo(() => {
     const normalizedQuery = normalizeText(query.trim());
@@ -277,19 +337,19 @@ export function ProductsView({
     setForm(formFromProduct(product));
     setFormError("");
     setIsFormOpen(true);
-    setActionProductId(null);
+    setSelectedProduct(null);
+    setSelectedMediaSrc(null);
   }
 
-  function duplicateProduct(product: Product) {
-    setEditingProduct(null);
-    setForm({
-      ...formFromProduct(product),
-      sku: `${product.sku}-COPIA`,
-      name: `${product.name} - cópia`
-    });
-    setFormError("");
-    setIsFormOpen(true);
-    setActionProductId(null);
+  function openProductDetails(product: Product) {
+    const media = getProductMedia(product);
+    setSelectedProduct(product);
+    setSelectedMediaSrc(media.hero);
+  }
+
+  function closeProductDetails() {
+    setSelectedProduct(null);
+    setSelectedMediaSrc(null);
   }
 
   function closeForm() {
@@ -340,29 +400,34 @@ export function ProductsView({
     }
   }
 
-  async function copyProductInfo(product: Product, mode: "summary" | "description") {
-    const text =
-      mode === "summary"
-        ? `${product.name}\nCódigo: ${product.sku}\nCategoria: ${product.category}\nUnidade: ${displayPrice(productB2cPrice(product))}\nRevenda: ${displayPrice(productB2bPrice(product))}\nAtacado: ${displayPrice(productWholesalePrice(product))}\nDisponibilidade: ${stockLabel(product.stockStatus)}`
-        : `${product.name}: produto da categoria ${product.category}. Disponibilidade: ${stockLabel(product.stockStatus)}.`;
-
+  async function copyText(text: string, successMessage: string) {
     try {
       await navigator.clipboard.writeText(text);
-      setCatalogMessage(mode === "summary" ? "Informações copiadas." : "Descrição copiada.");
+      setCatalogMessage(successMessage);
     } catch {
       setCatalogMessage("Não foi possível copiar automaticamente.");
     }
   }
 
-  async function shareProduct(product: Product) {
-    const text = `${product.name} (${product.sku}) - ${displayPrice(productB2cPrice(product))}`;
+  async function copyProductInfo(product: Product, mode: "summary" | "description") {
+    const text =
+      mode === "summary"
+        ? `${product.name}
+Código: ${product.sku}
+Categoria: ${product.category}
+${productPricesText(product)}
+Disponibilidade: ${stockLabel(product.stockStatus)}`
+        : productDescription(product);
 
-    if (navigator.share) {
-      await navigator.share({ title: product.name, text });
-      return;
-    }
+    await copyText(text, mode === "summary" ? "Informações copiadas." : "Descrição copiada.");
+  }
 
-    await copyProductInfo(product, "summary");
+  async function copyProductCode(product: Product) {
+    await copyText(product.sku, "Código copiado.");
+  }
+
+  async function copyProductPrices(product: Product) {
+    await copyText(productPricesText(product), "Preços copiados.");
   }
 
   async function addToQuote(product: Product) {
@@ -581,7 +646,6 @@ export function ProductsView({
           const isActive = product.active !== false;
           const tags = tagList(product);
           const media = getProductMedia(product);
-          const isActionOpen = actionProductId === product.id;
 
           return (
             <article
@@ -666,44 +730,14 @@ export function ProductsView({
                       <PackagePlus className="h-4 w-4" />
                       Adicionar
                     </button>
-                    <button className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-black/10 px-3 text-sm font-semibold sm:flex-none" onClick={() => copyProductInfo(product, "summary")} type="button">
+                    <button className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-black/10 px-3 text-sm font-semibold sm:flex-none" onClick={() => copyProductPrices(product)} type="button">
                       <Copy className="h-4 w-4" />
                       Copiar preço
                     </button>
-                    <button className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-black/10 text-sm font-semibold" onClick={() => shareProduct(product)} type="button">
-                      <Share2 className="h-4 w-4" />
+                    <button className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-ink bg-white px-3 text-sm font-semibold text-ink sm:flex-none" onClick={() => openProductDetails(product)} type="button">
+                      <Eye className="h-4 w-4" />
+                      Ver Produto
                     </button>
-                    <div className="relative">
-                      <button className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-black/10" onClick={() => setActionProductId(isActionOpen ? null : product.id)} type="button">
-                        <MoreVertical className="h-4 w-4" />
-                      </button>
-                      {isActionOpen && (
-                        <div className="absolute right-0 z-10 mt-2 grid w-44 gap-1 rounded-lg border border-black/10 bg-white p-2 text-sm font-semibold shadow-soft">
-                          <button className="flex items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-black/[0.03]" onClick={() => copyProductInfo(product, "description")} type="button">
-                            <Copy className="h-4 w-4" />Descrição
-                          </button>
-                          <button className="flex items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-black/[0.03]" onClick={() => setCatalogMessage("Histórico comercial será exibido quando houver vendas vinculadas ao produto.")} type="button">
-                            <History className="h-4 w-4" />Histórico
-                          </button>
-                          {canManage && (
-                            <>
-                              <button className="flex items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-black/[0.03]" onClick={() => openEditProduct(product)} type="button">
-                                <Pencil className="h-4 w-4" />Editar
-                              </button>
-                              <button className="flex items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-black/[0.03]" onClick={() => duplicateProduct(product)} type="button">
-                                <Plus className="h-4 w-4" />Duplicar
-                              </button>
-                              <button className="flex items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-black/[0.03]" onClick={() => onSetProductActive(product, !isActive)} type="button">
-                                <Power className="h-4 w-4" />{isActive ? "Desativar" : "Ativar"}
-                              </button>
-                              <button className="flex items-center gap-2 rounded-md px-2 py-2 text-left text-coral hover:bg-coral/10" onClick={() => onDeleteProduct(product)} type="button">
-                                <Trash2 className="h-4 w-4" />Excluir
-                              </button>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
                   </div>
                 </div>
               </div>
@@ -711,6 +745,188 @@ export function ProductsView({
           );
         })}
       </div>
+
+
+      {selectedProduct && (() => {
+        const product = selectedProduct;
+        const media = getProductMedia(product);
+        const galleryImages = Array.from(new Set([media.hero, ...media.gallery]));
+        const currentImage = selectedMediaSrc ?? media.hero;
+        const infoItems = productInformation(product);
+        const idealTargets = productIdealTargets(product);
+        const kitNames = productKitNames(product);
+        const isActive = product.active !== false;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 p-3 sm:p-6" onClick={closeProductDetails}>
+            <section
+              aria-modal="true"
+              className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-lg bg-white shadow-soft"
+              role="dialog"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-black/10 bg-white/95 px-4 py-3 backdrop-blur sm:px-6">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold uppercase text-ink/45">Produto</p>
+                  <h3 className="truncate text-lg font-bold text-ink">{product.name}</h3>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {canManage && (
+                    <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-ink px-3 text-sm font-semibold text-white" onClick={() => openEditProduct(product)} type="button">
+                      <Pencil className="h-4 w-4" />
+                      Editar Produto
+                    </button>
+                  )}
+                  <button className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-black/10" onClick={closeProductDetails} type="button">
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]">
+                <div className="space-y-3">
+                  <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-black/10 bg-black/[0.03]">
+                    <Image
+                      alt={product.name}
+                      className="h-full w-full object-cover"
+                      fill
+                      sizes="(min-width: 1024px) 45vw, 100vw"
+                      src={currentImage}
+                    />
+                    {!media.hasMedia && (
+                      <div className="absolute inset-0 grid place-items-center bg-white/70 text-center text-sm font-bold text-ink/45">
+                        <span className="grid justify-items-center gap-2">
+                          <ImageIcon className="h-10 w-10" />
+                          Foto pendente
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {galleryImages.length > 1 && (
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {galleryImages.map((image, index) => (
+                        <button
+                          key={image}
+                          className={clsx(
+                            "relative h-16 w-20 shrink-0 overflow-hidden rounded-lg border bg-black/[0.03]",
+                            currentImage === image ? "border-ink" : "border-black/10"
+                          )}
+                          onClick={() => setSelectedMediaSrc(image)}
+                          type="button"
+                        >
+                          <Image alt={product.name + " " + (index + 1)} className="object-cover" fill sizes="80px" src={image} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="min-w-0 space-y-5">
+                  <header>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={clsx("rounded-md px-2 py-1 text-xs font-bold", stockClass(product.stockStatus))}>
+                        {stockLabel(product.stockStatus)}
+                      </span>
+                      {canManage && (
+                        <span className={clsx("rounded-md px-2 py-1 text-xs font-bold", isActive ? "bg-leaf/10 text-leaf" : "bg-black/5 text-ink/60")}>
+                          {isActive ? "Ativo" : "Inativo"}
+                        </span>
+                      )}
+                    </div>
+                    <h2 className="mt-3 text-2xl font-bold leading-tight text-ink">{product.name}</h2>
+                    <p className="mt-1 text-sm font-semibold text-ink/55">Código {product.sku}</p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span className="rounded-md bg-black/[0.04] px-2 py-1 text-xs font-bold text-ink/70">{product.category}</span>
+                      {tagList(product).map((tag) => (
+                        <span key={tag} className={clsx("rounded-md px-2 py-1 text-xs font-bold", categoryClass(tag))}>{tag}</span>
+                      ))}
+                    </div>
+                  </header>
+
+                  <section>
+                    <h4 className="text-sm font-bold uppercase text-ink/45">Descrição</h4>
+                    <p className="mt-2 text-sm leading-6 text-ink/70">{productDescription(product)}</p>
+                  </section>
+
+                  {infoItems.length > 0 && (
+                    <section>
+                      <h4 className="text-sm font-bold uppercase text-ink/45">Informações</h4>
+                      <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {infoItems.map((item) => (
+                          <div key={item.label} className="rounded-lg bg-black/[0.025] p-3">
+                            <dt className="text-xs font-bold uppercase text-ink/40">{item.label}</dt>
+                            <dd className="mt-1 text-sm font-semibold text-ink/75">{item.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </section>
+                  )}
+
+                  <section>
+                    <h4 className="text-sm font-bold uppercase text-ink/45">Preços</h4>
+                    <div className="mt-2 grid gap-3 rounded-lg bg-black/[0.025] p-4 sm:grid-cols-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold uppercase text-ink/40">Unidade</p>
+                        <p className="mt-1 break-words text-sm font-bold text-ink sm:text-base">{displayPrice(productB2cPrice(product))}</p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold uppercase text-ink/40">Revenda</p>
+                        <p className="mt-1 break-words text-sm font-bold text-ink sm:text-base">{displayPrice(productB2bPrice(product))}</p>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold uppercase text-ink/40">Atacado</p>
+                        <p className="mt-1 break-words text-sm font-bold text-ink sm:text-base">{displayPrice(productWholesalePrice(product))}</p>
+                      </div>
+                    </div>
+                  </section>
+
+                  {idealTargets.length > 0 && (
+                    <section>
+                      <h4 className="text-sm font-bold uppercase text-ink/45">Ideal para</h4>
+                      <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                        {idealTargets.map((target) => (
+                          <li key={target} className="rounded-lg bg-black/[0.025] px-3 py-2 text-sm font-semibold text-ink/70">{target}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+
+                  {kitNames.length > 0 && (
+                    <section>
+                      <h4 className="text-sm font-bold uppercase text-ink/45">Faz parte dos kits</h4>
+                      <ul className="mt-2 grid gap-2">
+                        {kitNames.map((kit) => (
+                          <li key={kit} className="rounded-lg bg-black/[0.025] px-3 py-2 text-sm font-semibold text-ink/70">{kit}</li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-black/10 px-3 text-sm font-semibold" onClick={() => copyProductCode(product)} type="button">
+                      <Copy className="h-4 w-4" />
+                      Copiar código
+                    </button>
+                    <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-black/10 px-3 text-sm font-semibold" onClick={() => copyProductInfo(product, "description")} type="button">
+                      <Copy className="h-4 w-4" />
+                      Copiar descrição
+                    </button>
+                    <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-black/10 px-3 text-sm font-semibold" onClick={() => copyProductPrices(product)} type="button">
+                      <Copy className="h-4 w-4" />
+                      Copiar preços
+                    </button>
+                    <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-ink px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60" disabled={isSaving || !isActive || !hasQuoteClient} onClick={() => addToQuote(product)} type="button">
+                      <PackagePlus className="h-4 w-4" />
+                      Adicionar ao orçamento
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        );
+      })()}
 
       {filteredProducts.length === 0 && (
         <div className="rounded-lg border border-black/10 bg-white px-4 py-10 text-center">
