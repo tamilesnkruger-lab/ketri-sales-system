@@ -18,6 +18,7 @@ import {
 import clsx from "clsx";
 import { currency } from "@/lib/format";
 import { getProductWholesalePrice } from "@/lib/product-commercial-pricing";
+import { type ProductImageSlot, uploadProductImage, validateProductImageFile } from "@/lib/product-image-storage";
 import { getProductMedia, hasProductMedia } from "@/lib/product-media";
 import type { Client, Product, ProductFormData, QuoteFormData, UserRole } from "@/lib/types";
 
@@ -249,6 +250,15 @@ function productPricesText(product: Product) {
   ].join("\n");
 }
 
+function gallerySlotIndex(slot: ProductImageSlot) {
+  return slot === "gallery-1" ? 0 : slot === "gallery-2" ? 1 : slot === "gallery-3" ? 2 : -1;
+}
+
+function slotLabel(slot: ProductImageSlot) {
+  if (slot === "hero") return "foto principal";
+  return slot.replace("gallery-", "galeria ");
+}
+
 function matchesFilter(product: Product, filter: QuickFilter) {
   const text = normalizeText(`${product.name} ${product.category} ${product.sku} ${(product.tags ?? []).join(" ")}`);
   const hasImage = hasProductMedia(product);
@@ -274,7 +284,7 @@ function matchesFilter(product: Product, filter: QuickFilter) {
 function ProductImagePreview({ label, src }: { label: string; src?: string | null }) {
   const [hasError, setHasError] = useState(false);
   const imagePath = src?.trim() ?? "";
-  const canPreview = imagePath.startsWith("/");
+  const canPreview = imagePath.startsWith("/") || imagePath.startsWith("https://") || imagePath.startsWith("data:image/");
 
   useEffect(() => {
     setHasError(false);
@@ -283,7 +293,7 @@ function ProductImagePreview({ label, src }: { label: string; src?: string | nul
   return (
     <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-black/10 bg-black/[0.03]">
       {imagePath && canPreview && !hasError ? (
-        <Image alt={label} className="object-cover" fill sizes="220px" src={imagePath} onError={() => setHasError(true)} />
+        <Image alt={label} className="object-cover" fill sizes="220px" src={imagePath} unoptimized={imagePath.startsWith("data:image/")} onError={() => setHasError(true)} />
       ) : (
         <div className="absolute inset-0 grid place-items-center px-4 text-center text-xs font-bold text-ink/45">
           <span className="grid justify-items-center gap-2">
@@ -331,6 +341,10 @@ export function ProductsView({
   const [sortKey, setSortKey] = useState<SortKey>("name");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedMediaSrc, setSelectedMediaSrc] = useState<string | null>(null);
+  const [pendingImageFiles, setPendingImageFiles] = useState<Partial<Record<ProductImageSlot, File>>>({});
+  const [pendingImagePreviews, setPendingImagePreviews] = useState<Partial<Record<ProductImageSlot, string>>>({});
+  const [imageUploadStatus, setImageUploadStatus] = useState<Partial<Record<ProductImageSlot, string>>>({});
+  const [uploadingSlot, setUploadingSlot] = useState<ProductImageSlot | null>(null);
   const manageableClients = useMemo(
     () => (role === "admin" ? clients : clients.filter((client) => client.sellerId === currentSellerId)),
     [clients, currentSellerId, role]
@@ -375,6 +389,10 @@ export function ProductsView({
     setEditingProduct(null);
     setForm(emptyProductForm);
     setFormError("");
+    setPendingImageFiles({});
+    setPendingImagePreviews({});
+    setImageUploadStatus({});
+    setUploadingSlot(null);
     setIsFormOpen(true);
   }
 
@@ -382,6 +400,10 @@ export function ProductsView({
     setEditingProduct(product);
     setForm(formFromProduct(product));
     setFormError("");
+    setPendingImageFiles({});
+    setPendingImagePreviews({});
+    setImageUploadStatus({});
+    setUploadingSlot(null);
     setIsFormOpen(true);
     setSelectedProduct(null);
     setSelectedMediaSrc(null);
@@ -403,6 +425,10 @@ export function ProductsView({
     setEditingProduct(null);
     setForm(emptyProductForm);
     setFormError("");
+    setPendingImageFiles({});
+    setPendingImagePreviews({});
+    setImageUploadStatus({});
+    setUploadingSlot(null);
   }
 
   function updateTags(value: string) {
@@ -410,6 +436,76 @@ export function ProductsView({
       ...current,
       tags: uniqueLabels(value.split(","))
     }));
+  }
+
+  function handleImageFileChange(slot: ProductImageSlot, file?: File) {
+    if (!file) return;
+
+    const validationError = validateProductImageFile(file);
+
+    if (validationError) {
+      setImageUploadStatus((current) => ({ ...current, [slot]: validationError }));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setPendingImageFiles((current) => ({ ...current, [slot]: file }));
+      setPendingImagePreviews((current) => ({ ...current, [slot]: String(reader.result) }));
+      setImageUploadStatus((current) => ({ ...current, [slot]: "Nova imagem selecionada." }));
+    };
+    reader.onerror = () => setImageUploadStatus((current) => ({ ...current, [slot]: "Não foi possível ler a imagem selecionada." }));
+    reader.readAsDataURL(file);
+  }
+
+  async function uploadSelectedImage(slot: ProductImageSlot) {
+    const file = pendingImageFiles[slot];
+
+    if (!file) {
+      setImageUploadStatus((current) => ({ ...current, [slot]: "Selecione uma imagem antes de enviar." }));
+      return;
+    }
+
+    setUploadingSlot(slot);
+    setImageUploadStatus((current) => ({ ...current, [slot]: "Enviando..." }));
+
+    try {
+      const result = await uploadProductImage(form.sku, slot, file);
+      setForm((current) => {
+        if (slot === "hero") {
+          return {
+            ...current,
+            imageUrl: result.publicUrl,
+            heroImage: result.publicUrl,
+            thumbnail: result.thumbUrl ?? result.publicUrl
+          };
+        }
+
+        const index = gallerySlotIndex(slot);
+        const galleryImages = [...(current.galleryImages ?? [])];
+        galleryImages[index] = result.publicUrl;
+
+        return {
+          ...current,
+          galleryImages: galleryImages.filter(Boolean)
+        };
+      });
+      setPendingImageFiles((current) => {
+        const next = { ...current };
+        delete next[slot];
+        return next;
+      });
+      setPendingImagePreviews((current) => {
+        const next = { ...current };
+        delete next[slot];
+        return next;
+      });
+      setImageUploadStatus((current) => ({ ...current, [slot]: "Upload concluído. Salve o produto para persistir o vínculo." }));
+    } catch (error) {
+      setImageUploadStatus((current) => ({ ...current, [slot]: error instanceof Error ? error.message : "Erro ao enviar imagem." }));
+    } finally {
+      setUploadingSlot(null);
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -768,7 +864,7 @@ Disponibilidade: ${stockLabel(product.stockStatus)}`
             </section>
 
             <div className="flex justify-end">
-              <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-leaf px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60" disabled={isSaving} type="submit">
+              <button className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-leaf px-5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60" disabled={isSaving || Boolean(uploadingSlot)} type="submit">
                 <Check className="h-4 w-4" />
                 {isSaving ? "Salvando..." : "Salvar produto"}
               </button>

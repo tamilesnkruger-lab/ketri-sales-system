@@ -18,12 +18,12 @@ function normalizeProductCode(productCode: string) {
   return productCode.trim().toUpperCase();
 }
 
-function isLocalImage(src?: string | null) {
-  return Boolean(src?.startsWith("/"));
+function isSupportedImage(src?: string | null) {
+  return Boolean(src?.startsWith("/") || src?.startsWith("https://") || src?.startsWith("http://"));
 }
 
-function resolveLocalImage(src?: string | null) {
-  return isLocalImage(src) ? src : null;
+function resolveImage(src?: string | null) {
+  return isSupportedImage(src) ? src : null;
 }
 
 function isResolvedImage(src: string | null | undefined): src is string {
@@ -36,9 +36,9 @@ export function getProductMedia(productOrCode: string | ProductMediaInput): Prod
   const code = normalizeProductCode(typeof productOrCode === "string" ? productOrCode : productOrCode.sku);
   const productOverrides = typeof productOrCode === "string" ? null : productOrCode;
   const manifestEntry = productMediaManifest[code];
-  const explicitHero = resolveLocalImage(productOverrides?.heroImage) ?? resolveLocalImage(productOverrides?.imageUrl);
-  const explicitThumb = resolveLocalImage(productOverrides?.thumbnail);
-  const explicitGallery = productOverrides?.galleryImages?.map(resolveLocalImage).filter(isResolvedImage) ?? [];
+  const explicitHero = resolveImage(productOverrides?.heroImage) ?? resolveImage(productOverrides?.imageUrl);
+  const explicitThumb = resolveImage(productOverrides?.thumbnail);
+  const explicitGallery = productOverrides?.galleryImages?.map(resolveImage).filter(isResolvedImage) ?? [];
   const manifestGallery = manifestEntry?.galleryImages ?? [];
   const gallery = explicitGallery.length > 0 ? explicitGallery : manifestGallery;
   const hero = explicitHero ?? manifestEntry?.heroImage ?? PRODUCT_MEDIA_PLACEHOLDER;

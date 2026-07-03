@@ -117,7 +117,7 @@ function followUpSelectFields() {
 }
 
 function productSelectFields() {
-  return "id, sku, name, category, price, stock_status, active, cost_price, b2b_price, b2c_price, image_url, tags, featured, favorite";
+  return "id, sku, name, category, price, stock_status, active, cost_price, b2b_price, b2c_price, image_url, hero_image, thumbnail, gallery_images, tags, featured, favorite";
 }
 
 function quoteSelectFields() {
@@ -166,6 +166,9 @@ function toProductRowInput(input: ProductFormData) {
     b2b_price: input.b2bPrice ?? null,
     b2c_price: input.b2cPrice ?? input.price,
     image_url: input.imageUrl?.trim() || null,
+    hero_image: input.heroImage?.trim() || null,
+    thumbnail: input.thumbnail?.trim() || null,
+    gallery_images: input.galleryImages?.map((image) => image.trim()).filter(Boolean) ?? [],
     tags: input.tags ?? [],
     featured: input.featured ?? false,
     favorite: input.favorite ?? false
