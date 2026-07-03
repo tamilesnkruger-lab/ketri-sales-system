@@ -1,10 +1,5 @@
+import { productMediaManifest } from "@/lib/product-media-manifest";
 import type { Product } from "@/lib/types";
-
-type ProductMediaManifestEntry = {
-  heroImage?: string;
-  thumbnail?: string;
-  galleryImages?: string[];
-};
 
 type ProductMediaInput = Pick<Product, "sku" | "imageUrl" | "heroImage" | "thumbnail" | "galleryImages">;
 
@@ -18,7 +13,6 @@ export type ProductMedia = {
 
 export const PRODUCT_MEDIA_PLACEHOLDER = "/landing-pets-b2b/placeholders/collection-card.svg";
 
-const productMediaManifest: Record<string, ProductMediaManifestEntry> = {};
 
 function normalizeProductCode(productCode: string) {
   return productCode.trim().toUpperCase();
