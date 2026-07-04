@@ -798,36 +798,62 @@ Disponibilidade: ${stockLabel(product.stockStatus)}`
             <section className="grid gap-4 rounded-lg border border-black/10 p-4">
               <div>
                 <h4 className="text-sm font-bold text-ink">Imagens do produto</h4>
-                <p className="text-xs font-semibold text-ink/45">Não há upload persistente configurado; use caminhos oficiais do catálogo.</p>
+                <p className="text-xs font-semibold text-ink/45">Envie imagens para o Storage ou mantenha caminhos/URLs oficiais como fallback manual.</p>
               </div>
               <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
-                <ProductImagePreview label="Foto principal" src={mainPreview} />
-                <div className="grid content-start gap-2">
+                <ProductImagePreview label="Foto principal" src={pendingImagePreviews.hero ?? mainPreview} />
+                <div className="grid content-start gap-3">
                   <label className="grid gap-1 text-sm font-semibold text-ink/70">
-                    Foto principal
-                    <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" placeholder={`/products/${form.sku || "CODIGO"}/hero.webp`} value={form.imageUrl ?? ""} onChange={(event) => setForm((current) => ({ ...current, imageUrl: event.target.value }))} />
+                    Caminho/URL da foto principal
+                    <input className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal" placeholder={`/products/${form.sku || "CODIGO"}/hero.webp`} value={form.imageUrl ?? ""} onChange={(event) => setForm((current) => ({ ...current, imageUrl: event.target.value, heroImage: event.target.value }))} />
                   </label>
-                  <p className="text-xs font-semibold text-ink/45">Para imagens locais do catálogo, use caminhos como /products/CODIGO/hero.webp.</p>
-                  {(form.imageUrl ?? "").trim() && (
-                    <button className="inline-flex h-9 w-fit items-center justify-center rounded-lg border border-black/10 px-3 text-xs font-bold text-ink" onClick={() => setForm((current) => ({ ...current, imageUrl: "" }))} type="button">
-                      Limpar campo
+                  <label className="grid gap-1 text-sm font-semibold text-ink/70">
+                    Nova foto principal
+                    <input accept="image/jpeg,image/png,image/webp" className="rounded-lg border border-dashed border-black/15 bg-white px-3 py-2 text-sm font-normal file:mr-3 file:rounded-md file:border-0 file:bg-ink file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-white" type="file" onChange={(event) => handleImageFileChange("hero", event.target.files?.[0])} />
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button className="inline-flex h-9 w-fit items-center justify-center rounded-lg bg-ink px-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" disabled={!pendingImageFiles.hero || uploadingSlot === "hero" || !form.sku.trim()} onClick={() => uploadSelectedImage("hero")} type="button">
+                      {uploadingSlot === "hero" ? "Enviando..." : "Enviar nova foto principal"}
                     </button>
-                  )}
+                    {(form.imageUrl ?? "").trim() && (
+                      <button className="inline-flex h-9 w-fit items-center justify-center rounded-lg border border-black/10 px-3 text-xs font-bold text-ink" onClick={() => setForm((current) => ({ ...current, imageUrl: "", heroImage: "" }))} type="button">
+                        Limpar campo
+                      </button>
+                    )}
+                  </div>
+                  {imageUploadStatus.hero && <p className="text-xs font-semibold text-ink/55">{imageUploadStatus.hero}</p>}
+                  <p className="text-xs font-semibold text-ink/45">Para imagens locais do catálogo, use caminhos como /products/CODIGO/hero.webp.</p>
                 </div>
               </div>
 
               <div className="grid gap-3 md:grid-cols-3">
-                {galleryPreview.map((image, index) => (
-                  <div key={`gallery-${index}`} className="grid gap-2 rounded-lg bg-black/[0.025] p-3">
-                    <ProductImagePreview label={`Galeria ${index + 1}`} src={image} />
-                    <label className="grid gap-1 text-xs font-bold uppercase text-ink/45">
-                      gallery-{index + 1}
-                      <input className="h-9 rounded-lg border border-black/10 bg-white px-3 text-sm font-normal normal-case text-ink/70" placeholder={`/products/${form.sku || "CODIGO"}/gallery-${index + 1}.webp`} readOnly value={image} />
-                    </label>
-                  </div>
-                ))}
+                {(["gallery-1", "gallery-2", "gallery-3"] as const).map((slot, index) => {
+                  const image = pendingImagePreviews[slot] ?? galleryPreview[index] ?? "";
+
+                  return (
+                    <div key={slot} className="grid gap-2 rounded-lg bg-black/[0.025] p-3">
+                      <ProductImagePreview label={`Galeria ${index + 1}`} src={image} />
+                      <label className="grid gap-1 text-xs font-bold uppercase text-ink/45">
+                        gallery-{index + 1}
+                        <input className="h-9 rounded-lg border border-black/10 bg-white px-3 text-sm font-normal normal-case text-ink/70" placeholder={`/products/${form.sku || "CODIGO"}/gallery-${index + 1}.webp`} value={form.galleryImages?.[index] ?? ""} onChange={(event) => setForm((current) => {
+                          const galleryImages = [...(current.galleryImages ?? [])];
+                          galleryImages[index] = event.target.value;
+                          return { ...current, galleryImages };
+                        })} />
+                      </label>
+                      <label className="grid gap-1 text-xs font-bold uppercase text-ink/45">
+                        Nova imagem
+                        <input accept="image/jpeg,image/png,image/webp" className="rounded-lg border border-dashed border-black/15 bg-white px-3 py-2 text-sm font-normal normal-case text-ink file:mr-2 file:rounded-md file:border-0 file:bg-ink file:px-2 file:py-1 file:text-xs file:font-bold file:text-white" type="file" onChange={(event) => handleImageFileChange(slot, event.target.files?.[0])} />
+                      </label>
+                      <button className="inline-flex h-9 items-center justify-center rounded-lg bg-ink px-3 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" disabled={!pendingImageFiles[slot] || uploadingSlot === slot || !form.sku.trim()} onClick={() => uploadSelectedImage(slot)} type="button">
+                        {uploadingSlot === slot ? "Enviando..." : "Enviar imagem"}
+                      </button>
+                      {imageUploadStatus[slot] && <p className="text-xs font-semibold normal-case text-ink/55">{imageUploadStatus[slot]}</p>}
+                    </div>
+                  );
+                })}
               </div>
-              <p className="text-xs font-semibold text-ink/45">As imagens da galeria podem usar caminhos como /products/CODIGO/gallery-1.webp. No ambiente real atual, somente a foto principal é persistida pelo cadastro; a galeria oficial continua vindo do acervo/manifesto de mídia.</p>
+              <p className="text-xs font-semibold text-ink/45">As imagens da galeria podem usar caminhos como /products/CODIGO/gallery-1.webp ou URLs retornadas pelo bucket product-images.</p>
             </section>
 
             <section className="grid gap-3 rounded-lg border border-black/10 p-4">
