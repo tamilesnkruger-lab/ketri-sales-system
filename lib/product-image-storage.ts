@@ -86,6 +86,14 @@ function publicUrlFor(path: string) {
   return supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
+function versionedPublicUrlFor(path: string, version: string) {
+  const url = publicUrlFor(path);
+
+  if (!url) return "";
+
+  return `${url}${url.includes("?") ? "&" : "?"}v=${version}`;
+}
+
 export function productImagePath(productCode: string, slot: ProductImageSlot) {
   const code = sanitizeProductCode(productCode);
 
@@ -107,6 +115,7 @@ export async function uploadProductImage(productCode: string, slot: ProductImage
     throw new Error(validationError);
   }
 
+  const version = Date.now().toString();
   const maxSize = slot === "hero" ? 1600 : 1200;
   const blob = await imageToWebp(file, maxSize, 0.86);
   const path = productImagePath(productCode, slot);
@@ -121,7 +130,7 @@ export async function uploadProductImage(productCode: string, slot: ProductImage
   }
 
   if (slot !== "hero") {
-    return { path, publicUrl: publicUrlFor(path) };
+    return { path, publicUrl: versionedPublicUrlFor(path, version) };
   }
 
   const thumbPath = productImagePath(productCode, "hero").replace("/hero.webp", "/thumb.webp");
@@ -136,5 +145,5 @@ export async function uploadProductImage(productCode: string, slot: ProductImage
     throw new Error(thumbError.message || "Erro ao enviar miniatura.");
   }
 
-  return { path, publicUrl: publicUrlFor(path), thumbPath, thumbUrl: publicUrlFor(thumbPath) };
+  return { path, publicUrl: versionedPublicUrlFor(path, version), thumbPath, thumbUrl: versionedPublicUrlFor(thumbPath, version) };
 }
