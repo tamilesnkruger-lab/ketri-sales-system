@@ -49,18 +49,43 @@ const defaultInputs: CalculatorInputs = {
   printHours: "2",
   filamentCostKg: "100",
   printHourCost: "1",
-  packagingCost: "0.50",
+  packagingCost: "0,50",
   wastePercent: "10",
   minMarginPercent: "115",
   recommendedMarginPercent: "130",
   sellerCommissionPercent: "12",
-  commercialUnitMarkup: "2.30",
+  commercialUnitMarkup: "2,30",
   mode: "recalculate-with-commission",
   applyMode: "suggested-with-commission"
 };
 
+function sanitizeNumberInput(value: string) {
+  const cleaned = value.replace(/[^\d.,]/g, "");
+  const lastSeparator = Math.max(cleaned.lastIndexOf(","), cleaned.lastIndexOf("."));
+
+  if (lastSeparator === -1) return cleaned;
+
+  const integerPart = cleaned.slice(0, lastSeparator).replace(/\D/g, "");
+  const decimalPart = cleaned.slice(lastSeparator + 1).replace(/\D/g, "");
+  return `${integerPart || "0"},${decimalPart}`;
+}
+
 function asNumber(value: string) {
-  const normalized = value.replace(/\./g, "").replace(",", ".");
+  const cleaned = value.trim().replace(/[^\d.,-]/g, "");
+  if (!cleaned || cleaned === "-") return 0;
+
+  const lastComma = cleaned.lastIndexOf(",");
+  const lastDot = cleaned.lastIndexOf(".");
+  const lastSeparator = Math.max(lastComma, lastDot);
+
+  if (lastSeparator === -1) {
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  const integerPart = cleaned.slice(0, lastSeparator).replace(/[^\d-]/g, "");
+  const decimalPart = cleaned.slice(lastSeparator + 1).replace(/\D/g, "");
+  const normalized = `${integerPart || "0"}.${decimalPart}`;
   const parsed = Number(normalized);
   return Number.isFinite(parsed) ? parsed : 0;
 }
@@ -191,9 +216,10 @@ function NumberField({ label, value, onChange, suffix }: { label: string; value:
       <div className="flex items-center rounded-lg border border-black/10 bg-white px-3 py-2">
         <input
           value={value}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => onChange(sanitizeNumberInput(event.target.value))}
           className="w-full bg-transparent text-sm text-ink outline-none"
           inputMode="decimal"
+          pattern="[0-9]*[,.]?[0-9]*"
         />
         {suffix && <span className="text-xs font-bold text-ink/45">{suffix}</span>}
       </div>
@@ -208,6 +234,10 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
 
   const selectedProduct = products.find((product) => product.id === inputs.selectedProductId) ?? null;
   const activeProducts = useMemo(() => [...products].sort((a, b) => a.sku.localeCompare(b.sku)), [products]);
+  const categories = useMemo(
+    () => Array.from(new Set(products.map((product) => product.category.trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [products]
+  );
 
   const categoryAverage = useMemo(() => {
     const category = inputs.category.trim();
@@ -377,7 +407,18 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
           <div className="grid gap-3 md:grid-cols-3">
             <label className="grid gap-1 text-sm font-semibold text-ink/75">
               Categoria
-              <input value={inputs.category} onChange={(event) => updateInput("category", event.target.value)} className="rounded-lg border border-black/10 bg-white px-3 py-2 text-sm outline-none" />
+              <select
+                value={inputs.category}
+                onChange={(event) => updateInput("category", event.target.value)}
+                className="rounded-lg border border-black/10 bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-coral/25"
+              >
+                <option value="">Selecionar categoria</option>
+                {categories.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
             </label>
             <NumberField label="Preco atual/catalogo" value={inputs.currentPrice} onChange={(value) => updateInput("currentPrice", value)} suffix="R$" />
             <NumberField label="Markup comercial unidade" value={inputs.commercialUnitMarkup} onChange={(value) => updateInput("commercialUnitMarkup", value)} />
