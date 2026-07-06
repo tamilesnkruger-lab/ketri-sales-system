@@ -752,7 +752,7 @@ export default function Home() {
                   onUpdateQuoteStatus={handleUpdateQuoteStatus}
                 />
               )}
-              {activeTab === "administracao" && <AdminView role={role} users={users} />}
+              {activeTab === "administracao" && <AdminView role={role} users={users} products={products} onUpdateProduct={handleUpdateProduct} />}
             </>
           )}
         </section>
@@ -760,4 +760,5 @@ export default function Home() {
     </main>
   );
 }
+
 
