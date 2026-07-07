@@ -135,14 +135,40 @@ function productPayload(product: Product, overrides: Partial<ProductFormData>): 
   };
 }
 
-function recommendationLabel(currentPrice: number, minimumWithCommission: number, markupWithoutCommission: number) {
-  if (currentPrice < minimumWithCommission) return "Aumentar preco";
-  if (currentPrice < markupWithoutCommission) return "Revisar margem";
-  return "Manter preco atual";
+const categoryMarkupSuggestions: Record<string, number> = {
+  "Chaveiros Pet": 3.2,
+  "Wall Art Pets": 2.7,
+  "Decoracao Pet": 2.5,
+  "Decoração Pet": 2.5,
+  "Gateiros": 2.3,
+  "Quem Ama Caes": 2.3,
+  "Quem Ama Cães": 2.3,
+  "Comedouros e Potes Pet": 2.3,
+  "Organizacao e Mesa": 2.3,
+  "Organização e Mesa": 2.3,
+  "Clinicas Vet": 2.3,
+  "Clínicas Vet": 2.3,
+  "Enriquecimento para Gatos": 2.3,
+  "Enriquecimento para Caes": 2.3,
+  "Enriquecimento para Cães": 2.3,
+  "Passeio e Rotina Caes": 2.3,
+  "Passeio e Rotina Cães": 2.3
+};
+
+function markupForCategory(category: string) {
+  return categoryMarkupSuggestions[category.trim()] ?? 2.3;
+}
+
+function recommendationLabel(isNewProduct: boolean, currentPrice: number, minimumWithCommission: number, currentProfitAfterCommission: number, currentNetMargin: number) {
+  if (isNewProduct) return "Produto novo: use o preço sugerido com comissão.";
+  if (currentProfitAfterCommission <= 0) return "Aumentar preço";
+  if (currentPrice < minimumWithCommission) return "Aumentar preço";
+  if (currentNetMargin < 0.2) return "Revisar margem";
+  return "Manter preço atual";
 }
 
 function recommendationClass(recommendation: string) {
-  if (recommendation === "Aumentar preco") return "bg-coral/10 text-coral";
+  if (recommendation === "Aumentar preço") return "bg-coral/10 text-coral";
   if (recommendation === "Revisar margem") return "bg-maize/30 text-ink";
   return "bg-leaf/10 text-leaf";
 }
@@ -189,9 +215,9 @@ function AdminOverview({ role, users, onOpenCalculator }: { role: UserRole; user
             <h3 className="font-bold">Configuracoes da V1</h3>
           </div>
           <div className="space-y-3 text-sm text-ink/70">
-            <p>Perfil atual: {role === "admin" ? "Admin ve toda a operacao." : "Vendedor ve carteira propria."}</p>
+            <p>Perfil atual: {role === "admin" ? "Admin ve toda a operação." : "Vendedor ve carteira propria."}</p>
             <p>Clientes concentram status, historico, follow-ups e orcamentos.</p>
-            <p>Produtos usam base unica para evitar duplicidade no catalogo.</p>
+            <p>Produtos usam base unica para evitar duplicidade no catálogo.</p>
           </div>
         </section>
       </div>
@@ -209,7 +235,19 @@ function MetricCard({ label, value, detail }: { label: string; value: string; de
   );
 }
 
-function NumberField({ label, value, onChange, suffix }: { label: string; value: string; onChange: (value: string) => void; suffix?: string }) {
+function NumberField({
+  label,
+  value,
+  onChange,
+  suffix,
+  helperText
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  suffix?: string;
+  helperText?: string;
+}) {
   return (
     <label className="grid gap-1 text-sm font-semibold text-ink/75">
       {label}
@@ -223,6 +261,7 @@ function NumberField({ label, value, onChange, suffix }: { label: string; value:
         />
         {suffix && <span className="text-xs font-bold text-ink/45">{suffix}</span>}
       </div>
+      {helperText && <span className="text-xs font-medium text-ink/45">{helperText}</span>}
     </label>
   );
 }
@@ -271,10 +310,16 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
     const markupWithoutCommission = totalCost * markup;
     const suggestedWithoutCommission = roundToCommercial90(markupWithoutCommission);
     const suggestedWithCommission = commission < 1 ? roundToCommercial90(markupWithoutCommission / (1 - commission)) : 0;
+    const isNewProduct = inputs.selectedProductId === newProductId || currentPrice <= 0 || inputs.name.trim() === "Produto novo";
     const currentCommission = currentPrice * commission;
     const currentProfitAfterCommission = currentPrice - currentCommission - totalCost;
+    const currentNetMargin = currentPrice > 0 ? currentProfitAfterCommission / currentPrice : 0;
     const differenceToSuggested = suggestedWithCommission - currentPrice;
-    const recommendation = recommendationLabel(currentPrice, minimumWithCommission, markupWithoutCommission);
+    const salePriceUsed = inputs.mode === "keep-current" && !isNewProduct && currentPrice > 0 ? currentPrice : suggestedWithCommission;
+    const estimatedCommission = salePriceUsed * commission;
+    const estimatedNetProfit = salePriceUsed - totalCost - estimatedCommission;
+    const estimatedNetMargin = salePriceUsed > 0 ? estimatedNetProfit / salePriceUsed : 0;
+    const recommendation = recommendationLabel(isNewProduct, currentPrice, minimumWithCommission, currentProfitAfterCommission, currentNetMargin);
 
     return {
       filamentCost,
@@ -287,7 +332,13 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
       suggestedWithCommission,
       currentCommission,
       currentProfitAfterCommission,
+      currentNetMargin,
       differenceToSuggested,
+      salePriceUsed,
+      estimatedCommission,
+      estimatedNetProfit,
+      estimatedNetMargin,
+      isNewProduct,
       recommendation
     };
   }, [inputs]);
@@ -296,6 +347,17 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
 
   function updateInput<Key extends keyof CalculatorInputs>(key: Key, value: CalculatorInputs[Key]) {
     setInputs((current) => ({ ...current, [key]: value }));
+  }
+
+  function handleCategoryChange(category: string) {
+    setInputs((current) => {
+      const shouldSuggestMarkup = current.selectedProductId === newProductId;
+      return {
+        ...current,
+        category,
+        commercialUnitMarkup: shouldSuggestMarkup ? toInputValue(markupForCategory(category)) : current.commercialUnitMarkup
+      };
+    });
   }
 
   function handleProductChange(productId: string) {
@@ -338,11 +400,11 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
       if (inputs.applyMode === "suggested-with-commission") {
         const price = numbers.suggestedWithCommission;
         await onUpdateProduct(selectedProduct.id, productPayload(selectedProduct, { price, b2cPrice: price }));
-        setApplyMessage(`Preco sugerido com comissao aplicado: ${currency(price)}.`);
+        setApplyMessage(`Preço sugerido com comissão aplicado: ${currency(price)}.`);
       } else if (inputs.applyMode === "keep-current") {
         const price = asNumber(inputs.currentPrice);
         await onUpdateProduct(selectedProduct.id, productPayload(selectedProduct, { price, b2cPrice: price }));
-        setApplyMessage(`Preco atual mantido no produto: ${currency(price)}.`);
+        setApplyMessage(`Preço atual mantido no produto: ${currency(price)}.`);
       } else {
         await onUpdateProduct(
           selectedProduct.id,
@@ -362,8 +424,8 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-semibold text-ink/55">Ferramentas</p>
-          <h2 className="text-2xl font-black text-ink">Calculadora de Precos</h2>
-          <p className="mt-1 text-sm text-ink/60">Custo, margem, comissao e estrategia comercial do catalogo em um unico painel.</p>
+          <h2 className="text-2xl font-black text-ink">Calculadora de Preços</h2>
+          <p className="mt-1 text-sm text-ink/60">Custo, margem, comissão e estrategia comercial do catálogo em um único painel.</p>
         </div>
         <button
           type="button"
@@ -371,7 +433,7 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
           className="inline-flex items-center gap-2 rounded-lg border border-black/10 bg-white px-3 py-2 text-sm font-bold text-ink transition hover:bg-paper"
         >
           <ArrowLeft aria-hidden className="h-4 w-4" />
-          Voltar para Administracao
+          Voltar para Administração
         </button>
       </div>
 
@@ -409,7 +471,7 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
               Categoria
               <select
                 value={inputs.category}
-                onChange={(event) => updateInput("category", event.target.value)}
+                onChange={(event) => handleCategoryChange(event.target.value)}
                 className="rounded-lg border border-black/10 bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-coral/25"
               >
                 <option value="">Selecionar categoria</option>
@@ -420,8 +482,13 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
                 ))}
               </select>
             </label>
-            <NumberField label="Preco atual/catalogo" value={inputs.currentPrice} onChange={(value) => updateInput("currentPrice", value)} suffix="R$" />
-            <NumberField label="Markup comercial unidade" value={inputs.commercialUnitMarkup} onChange={(value) => updateInput("commercialUnitMarkup", value)} />
+            <NumberField label="Preço atual/catálogo" value={inputs.currentPrice} onChange={(value) => updateInput("currentPrice", value)} suffix="R$" />
+            <NumberField
+              label="Markup comercial unidade"
+              value={inputs.commercialUnitMarkup}
+              onChange={(value) => updateInput("commercialUnitMarkup", value)}
+              helperText="Multiplicador do custo total para preço de catálogo"
+            />
           </div>
 
           <div className="grid gap-3 md:grid-cols-4">
@@ -434,8 +501,8 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
           <div className="grid gap-3 md:grid-cols-4">
             <NumberField label="Embalagem" value={inputs.packagingCost} onChange={(value) => updateInput("packagingCost", value)} suffix="R$" />
             <NumberField label="Perda/erro" value={inputs.wastePercent} onChange={(value) => updateInput("wastePercent", value)} suffix="%" />
-            <NumberField label="Margem minima" value={inputs.minMarginPercent} onChange={(value) => updateInput("minMarginPercent", value)} suffix="%" />
-            <NumberField label="Comissao vendedor" value={inputs.sellerCommissionPercent} onChange={(value) => updateInput("sellerCommissionPercent", value)} suffix="%" />
+            <NumberField label="Margem mínima" value={inputs.minMarginPercent} onChange={(value) => updateInput("minMarginPercent", value)} suffix="%" helperText="Margem sobre custo" />
+            <NumberField label="Comissão vendedor" value={inputs.sellerCommissionPercent} onChange={(value) => updateInput("sellerCommissionPercent", value)} suffix="%" helperText="Percentual pago ao vendedor" />
           </div>
         </div>
 
@@ -446,34 +513,68 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
               onClick={() => updateInput("mode", "keep-current")}
               className={`rounded-lg px-3 py-2 text-sm font-bold ${inputs.mode === "keep-current" ? "bg-ink text-white" : "bg-white text-ink"}`}
             >
-              Manter catalogo
+              Manter catálogo
             </button>
             <button
               type="button"
               onClick={() => updateInput("mode", "recalculate-with-commission")}
               className={`rounded-lg px-3 py-2 text-sm font-bold ${inputs.mode === "recalculate-with-commission" ? "bg-ink text-white" : "bg-white text-ink"}`}
             >
-              Recalcular com comissao
+              Recalcular com comissão
             </button>
           </div>
 
           <div className={`rounded-lg px-3 py-2 text-sm font-bold ${recommendationClass(numbers.recommendation)}`}>
-            Recomendacao: {numbers.recommendation}
+            Recomendação: {numbers.recommendation}
           </div>
 
           {showCategoryAlert && (
             <div className="rounded-lg bg-maize/25 px-3 py-2 text-sm font-semibold text-ink">
-              Alerta: preco sugerido abaixo do padrao comercial medio da categoria ({currency(categoryAverage)}).
+              Alerta: preço sugerido abaixo do padrao comercial medio da categoria ({currency(categoryAverage)}).
             </div>
           )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <MetricCard label="Custo total" value={currency(numbers.totalCost)} detail={`Filamento ${currency(numbers.filamentCost)} + hora ${currency(numbers.timeCost)}`} />
-            <MetricCard label="Preco atual/catalogo" value={currency(asNumber(inputs.currentPrice))} detail={selectedProduct ? `Revenda ${currency(productResalePrice(selectedProduct) ?? 0)} | Atacado ${currency(productWholesalePrice(selectedProduct) ?? 0)}` : "Produto novo"} />
-            <MetricCard label="Lucro atual apos comissao" value={currency(numbers.currentProfitAfterCommission)} detail={`Comissao: ${currency(numbers.currentCommission)}`} />
-            <MetricCard label="Markup sem comissao" value={currency(numbers.suggestedWithoutCommission)} detail="Multiplicador comercial sobre custo total" />
-            <MetricCard label="Sugerido com comissao" value={currency(numbers.suggestedWithCommission)} detail={`Minimo com comissao: ${currency(numbers.minimumWithCommission)}`} />
-            <MetricCard label="Diferenca" value={currency(numbers.differenceToSuggested)} detail="Atual x sugerido com comissao" />
+            <MetricCard label="Preço atual/catálogo" value={currency(asNumber(inputs.currentPrice))} detail={selectedProduct ? `Revenda ${currency(productResalePrice(selectedProduct) ?? 0)} | Atacado ${currency(productWholesalePrice(selectedProduct) ?? 0)}` : "Produto novo"} />
+            <MetricCard
+              label="Lucro atual apos comissão"
+              value={numbers.isNewProduct ? "Produto novo" : currency(numbers.currentProfitAfterCommission)}
+              detail={numbers.isNewProduct ? "Defina um preço ou utilize o sugerido." : `Comissão: ${currency(numbers.currentCommission)}`}
+            />
+            <MetricCard label="Preço sugerido sem comissão" value={currency(numbers.suggestedWithoutCommission)} detail="Multiplicador comercial sobre custo total" />
+            <MetricCard label="Sugerido com comissão" value={currency(numbers.suggestedWithCommission)} detail={`Minimo com comissão: ${currency(numbers.minimumWithCommission)}`} />
+            <MetricCard
+              label={numbers.isNewProduct ? "Preço inicial sugerido" : "Diferenca para preço atual"}
+              value={numbers.isNewProduct ? currency(numbers.suggestedWithCommission) : currency(numbers.differenceToSuggested)}
+              detail={numbers.isNewProduct ? "Sugerido com comissão" : "Atual x sugerido com comissão"}
+            />
+          </div>
+
+          <div className="rounded-lg border border-black/10 bg-white p-3">
+            <h3 className="text-sm font-bold text-ink">Resumo financeiro</h3>
+            <dl className="mt-3 grid gap-2 text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-ink/60">Custo total</dt>
+                <dd className="font-bold text-ink">{currency(numbers.totalCost)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-ink/60">Preço usado para venda</dt>
+                <dd className="font-bold text-ink">{currency(numbers.salePriceUsed)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-ink/60">Comissão estimada</dt>
+                <dd className="font-bold text-ink">{currency(numbers.estimatedCommission)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-ink/60">Lucro liquido estimado</dt>
+                <dd className="font-bold text-ink">{currency(numbers.estimatedNetProfit)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <dt className="text-ink/60">Margem liquida estimada</dt>
+                <dd className="font-bold text-ink">{(numbers.estimatedNetMargin * 100).toFixed(1).replace(".", ",")}%</dd>
+              </div>
+            </dl>
           </div>
         </aside>
       </section>
@@ -481,7 +582,7 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
       <section className="rounded-lg border border-black/10 bg-white p-4">
         <div className="mb-3 flex items-center gap-2">
           <CheckCircle2 aria-hidden className="h-5 w-5 text-leaf" />
-          <h3 className="font-bold">Aplicar precos ao produto</h3>
+          <h3 className="font-bold">Aplicar preços ao produto</h3>
         </div>
         <div className="grid gap-3 md:grid-cols-[1fr_auto]">
           <select
@@ -489,8 +590,8 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
             onChange={(event) => updateInput("applyMode", event.target.value as ApplyMode)}
             className="rounded-lg border border-black/10 bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-coral/25"
           >
-            <option value="keep-current">Aplicar preco atual mantido</option>
-            <option value="suggested-with-commission">Aplicar preco sugerido com comissao</option>
+            <option value="keep-current">Aplicar preço atual mantido</option>
+            <option value="suggested-with-commission">Aplicar preço sugerido com comissão</option>
             <option value="resale-only">Aplicar apenas revenda/atacado</option>
             <option value="none">Nao aplicar</option>
           </select>
@@ -500,11 +601,11 @@ function PriceCalculatorView({ products, onBack, onUpdateProduct }: { products: 
             disabled={isApplying || !selectedProduct}
             className="rounded-lg bg-ink px-4 py-2 text-sm font-bold text-white transition hover:bg-ink/90 disabled:cursor-not-allowed disabled:bg-ink/30"
           >
-            {isApplying ? "Aplicando..." : "Aplicar precos"}
+            {isApplying ? "Aplicando..." : "Aplicar preços"}
           </button>
         </div>
         <p className="mt-2 text-xs text-ink/55">
-          Para produtos novos, use o modo com comissao como referencia antes de cadastrar o item em Produtos.
+          Para produtos novos, use o modo com comissão como referencia antes de cadastrar o item em Produtos.
         </p>
         {applyMessage && <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm font-semibold text-ink/70">{applyMessage}</p>}
       </section>
