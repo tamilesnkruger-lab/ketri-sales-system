@@ -494,10 +494,12 @@ export function QuotesView({
                     <Pencil className="h-4 w-4" />
                     Editar
                   </button>
-                  <button className="inline-flex h-9 items-center gap-1 rounded-lg border border-coral/25 px-2 text-sm font-semibold text-coral" onClick={() => onDeleteQuote(quote)} type="button">
-                    <Trash2 className="h-4 w-4" />
-                    Excluir
-                  </button>
+                  {role === "admin" && (
+                    <button className="inline-flex h-9 items-center gap-1 rounded-lg border border-coral/25 px-2 text-sm font-semibold text-coral" onClick={() => onDeleteQuote(quote)} type="button">
+                      <Trash2 className="h-4 w-4" />
+                      Excluir
+                    </button>
+                  )}
                 </div>
               </div>
             </article>

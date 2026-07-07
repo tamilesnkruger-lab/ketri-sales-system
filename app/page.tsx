@@ -170,6 +170,12 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (role !== "admin" && activeTab === "administracao") {
+      setActiveTab("hoje");
+    }
+  }, [activeTab, role]);
+
+  useEffect(() => {
     let isActive = true;
 
     async function loadInitialData() {
@@ -653,7 +659,7 @@ export default function Home() {
       />
 
       <div className="mx-auto grid max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[220px_1fr] lg:px-8">
-        <SidebarNav activeTab={activeTab} onTabChange={setActiveTab} />
+        <SidebarNav activeTab={activeTab} role={role} onTabChange={setActiveTab} />
 
         <section className="min-w-0">
           <WorkspaceHeader

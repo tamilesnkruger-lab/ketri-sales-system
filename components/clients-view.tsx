@@ -305,14 +305,16 @@ export function ClientsView({
                 <Pencil aria-hidden className="h-4 w-4" />
                 Editar
               </button>
-              <button
-                className="inline-flex h-9 items-center gap-2 rounded-lg border border-coral/25 px-3 text-sm font-semibold text-coral"
-                onClick={() => onDeleteClient(client)}
-                type="button"
-              >
-                <Trash2 aria-hidden className="h-4 w-4" />
-                Excluir
-              </button>
+              {role === "admin" && (
+                <button
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-coral/25 px-3 text-sm font-semibold text-coral"
+                  onClick={() => onDeleteClient(client)}
+                  type="button"
+                >
+                  <Trash2 aria-hidden className="h-4 w-4" />
+                  Excluir
+                </button>
+              )}
             </div>
           </article>
         ))}

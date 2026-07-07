@@ -8,6 +8,7 @@ import {
   Settings,
   UsersRound
 } from "lucide-react";
+import type { UserRole } from "@/lib/types";
 import clsx from "clsx";
 
 export const tabs = [
@@ -23,13 +24,16 @@ export type TabId = (typeof tabs)[number]["id"];
 
 type SidebarNavProps = {
   activeTab: TabId;
+  role: UserRole;
   onTabChange: (tab: TabId) => void;
 };
 
-export function SidebarNav({ activeTab, onTabChange }: SidebarNavProps) {
+export function SidebarNav({ activeTab, role, onTabChange }: SidebarNavProps) {
+  const visibleTabs = role === "admin" ? tabs : tabs.filter((tab) => tab.id !== "administracao");
+
   return (
     <nav className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:block lg:space-y-2">
-      {tabs.map((tab) => {
+      {visibleTabs.map((tab) => {
         const Icon = tab.icon;
         return (
           <button
