@@ -27,11 +27,14 @@ type ProductsViewProps = {
   currentSellerId: string;
   isRealSession: boolean;
   products: Product[];
+  productCreationNotice?: string;
+  productToEditSku?: string | null;
   query: string;
   role: UserRole;
-  onCreateProduct: (product: ProductFormData) => Promise<void>;
+  onCreateProduct: (product: ProductFormData) => Promise<Product>;
   onCreateQuote: (quote: QuoteFormData) => Promise<void>;
   onDeleteProduct: (product: Product) => Promise<void>;
+  onProductEditHandled?: () => void;
   onSetProductActive: (product: Product, active: boolean) => Promise<void>;
   onUpdateProduct: (id: string, product: ProductFormData) => Promise<void>;
 };
@@ -323,10 +326,13 @@ export function ProductsView({
   currentSellerId,
   isRealSession,
   products,
+  productCreationNotice,
+  productToEditSku,
   query,
   role,
   onCreateProduct,
   onCreateQuote,
+  onProductEditHandled,
   onSetProductActive,
   onUpdateProduct
 }: ProductsViewProps) {
@@ -408,6 +414,18 @@ export function ProductsView({
     setSelectedProduct(null);
     setSelectedMediaSrc(null);
   }
+
+  useEffect(() => {
+    if (!productToEditSku || !canManage) return;
+
+    const product = products.find((item) => item.sku.trim().toUpperCase() === productToEditSku.trim().toUpperCase());
+    if (!product) return;
+
+    openEditProduct(product);
+    setCatalogMessage(productCreationNotice || "Produto criado com sucesso. Agora você pode adicionar fotos, descrição, estoque e outras informações.");
+    onProductEditHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canManage, productCreationNotice, productToEditSku, products]);
 
   function openProductDetails(product: Product) {
     const media = getProductMedia(product);
@@ -721,7 +739,7 @@ Disponibilidade: ${stockLabel(product.stockStatus)}`
                 <h3 className="text-base font-bold text-ink">
                   {editingProduct ? "Editar produto" : "Novo produto"}
                 </h3>
-                <p className="text-sm text-ink/55">Campos comerciais do catálogo e dados internos de administração.</p>
+                <p className="text-sm text-ink/55">{productCreationNotice && editingProduct ? productCreationNotice : "Campos comerciais do catálogo e dados internos de administração."}</p>
               </div>
               <button className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/10" onClick={closeForm} type="button">
                 <X className="h-4 w-4" />

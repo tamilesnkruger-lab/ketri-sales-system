@@ -76,6 +76,8 @@ export default function Home() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [followUps, setFollowUps] = useState<FollowUp[]>([]);
   const [quotes, setQuotes] = useState<Quote[]>([]);
+  const [productToEditSku, setProductToEditSku] = useState<string | null>(null);
+  const [productCreationNotice, setProductCreationNotice] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [dataError, setDataError] = useState("");
 
@@ -297,14 +299,15 @@ export default function Home() {
     }
   }
 
-  async function handleCreateProduct(payload: ProductFormData) {
+  async function handleCreateProduct(payload: ProductFormData): Promise<Product> {
     setDataError("");
 
     try {
       ensureProductCrudAllowed();
-      await createProduct(payload, { mode: "real" });
+      const createdProduct = await createProduct(payload, { mode: "real" });
       await loadData();
       setAuthMessage("Produto criado com sucesso.");
+      return createdProduct;
     } catch (error) {
       const message = `Erro ao criar produto: ${describeError(error)}`;
       setDataError(message);
@@ -740,6 +743,12 @@ export default function Home() {
                   onCreateQuote={handleCreateQuote}
                   onDeleteProduct={handleDeleteProduct}
                   onSetProductActive={handleSetProductActive}
+                  productCreationNotice={productCreationNotice}
+                  productToEditSku={productToEditSku}
+                  onProductEditHandled={() => {
+                    setProductToEditSku(null);
+                    setProductCreationNotice("");
+                  }}
                   onUpdateProduct={handleUpdateProduct}
                 />
               )}
@@ -758,7 +767,21 @@ export default function Home() {
                   onUpdateQuoteStatus={handleUpdateQuoteStatus}
                 />
               )}
-              {activeTab === "administracao" && <AdminView role={role} users={users} products={products} onUpdateProduct={handleUpdateProduct} />}
+              {activeTab === "administracao" && (
+                <AdminView
+                  role={role}
+                  users={users}
+                  products={products}
+                  onCreateProduct={handleCreateProduct}
+                  onUpdateProduct={handleUpdateProduct}
+                  onProductCreated={(sku) => {
+                    setProductToEditSku(sku);
+                    setProductCreationNotice("Produto criado com sucesso. Agora você pode adicionar fotos, descrição, estoque e outras informações.");
+                    setQuery(sku);
+                    setActiveTab("produtos");
+                  }}
+                />
+              )}
             </>
           )}
         </section>
