@@ -37,6 +37,11 @@ type CustomerProfile = "tutor" | "clinica" | "veterinario" | "pet shop" | "loja"
 
 type StepId = "client" | "opening" | "context" | "products" | "quote" | "conversation" | "followUp" | "finish";
 
+type StepMessage = {
+  title: string;
+  text: string;
+};
+
 type GuidedServiceViewProps = {
   activities: Activity[];
   clients: Client[];
@@ -90,40 +95,113 @@ const serviceSteps: Array<{ id: StepId; label: string }> = [
   { id: "finish", label: "Finalizacao" }
 ];
 
-const messageTemplates: Array<{ title: string; profile?: CustomerProfile; text: string }> = [
-  {
-    title: "Abertura",
-    text: "Oi! Tudo bem? Sou da Ketri Criativa. Posso te mostrar algumas opções da linha Pets e tal para o seu perfil?"
-  },
-  {
-    title: "Entender contexto",
-    text: "Para eu indicar melhor, você procura algo para uso próprio, presente, vitrine, recepção, revenda ou uma ação comercial?"
-  },
-  {
-    title: "Clínica",
-    profile: "clinica",
-    text: "Para clínicas, eu sugiro comecar por itens de recepção e organização, porque ajudam no atendimento e deixam o ambiente com identidade pet."
-  },
-  {
-    title: "Pet shop",
-    profile: "pet shop",
-    text: "Para pet shop, vale montar uma selecao de produtos de vitrine e itens de giro para testar interesse dos clientes sem comecar com volume alto."
-  },
-  {
-    title: "Revenda",
-    profile: "revendedor",
-    text: "Para revenda, posso montar uma sugestão com produtos de entrada e itens mais chamativos, ja pensando em margem e variedade."
-  },
-  {
-    title: "Valores",
-    text: "Vou montar um orçamento com os itens sugeridos. Se quiser, ajusto quantidade e combinação para caber melhor no seu objetivo."
-  },
-  {
-    title: "Retorno",
-    text: "Combinado. Vou deixar seu retorno agendado e te chamo na data combinada para continuarmos com a proposta."
-  }
-];
 
+const stepMessages: Record<StepId, StepMessage[]> = {
+  client: [
+    {
+      title: "Confirmar atendimento",
+      text: "Vou conferir seus dados para seguir com o atendimento correto."
+    },
+    {
+      title: "Retomar conversa",
+      text: "Vou retomar seu historico aqui para continuar de onde paramos."
+    }
+  ],
+  opening: [
+    {
+      title: "Primeiro contato",
+      text: "Oi! Tudo bem? Sou da Ketri Criativa. Posso te mostrar algumas opcoes da linha Pets e tal para o seu perfil?"
+    },
+    {
+      title: "Cliente retornando",
+      text: "Oi! Vou continuar seu atendimento e te mostrar as melhores opcoes para o que voce precisa."
+    },
+    {
+      title: "Chamada curta",
+      text: "Tenho algumas opcoes que podem fazer sentido para voce. Posso te enviar?"
+    }
+  ],
+  context: [
+    {
+      title: "Entender necessidade",
+      text: "Para eu indicar melhor, voce procura algo para uso proprio, presente, vitrine, recepcao, revenda ou acao comercial?"
+    },
+    {
+      title: "Entender volume",
+      text: "Voce quer algumas unidades para testar ou ja pensa em uma selecao maior?"
+    },
+    {
+      title: "Entender perfil",
+      text: "Me conta um pouco do seu espaco ou publico para eu separar as opcoes mais certas."
+    }
+  ],
+  products: [
+    {
+      title: "Apresentar opcoes",
+      text: "Separei algumas sugestoes que combinam com o que voce me contou."
+    },
+    {
+      title: "Produto especifico",
+      text: "Se tiver algum item especifico em mente, posso procurar no catalogo agora."
+    },
+    {
+      title: "Montar selecao",
+      text: "Posso montar uma combinacao com produtos de entrada e itens mais chamativos."
+    }
+  ],
+  quote: [
+    {
+      title: "Preparar proposta",
+      text: "Vou montar um orcamento com os itens escolhidos e te envio o total."
+    },
+    {
+      title: "Ajustar quantidades",
+      text: "Se quiser, ajusto quantidade e combinacao para caber melhor no seu objetivo."
+    },
+    {
+      title: "Confirmar itens",
+      text: "Antes de fechar, vou confirmar os itens e valores com voce."
+    }
+  ],
+  conversation: [
+    {
+      title: "Pedir impressao",
+      text: "O que voce achou dessas opcoes? Alguma delas faz mais sentido para voce?"
+    },
+    {
+      title: "Tratar duvida",
+      text: "Se tiver alguma duvida sobre valores, combinacao ou uso dos produtos, eu ajusto com voce."
+    },
+    {
+      title: "Encaminhar venda",
+      text: "Se estiver tudo certo, posso deixar a proposta encaminhada para o proximo passo."
+    }
+  ],
+  followUp: [
+    {
+      title: "Agendar retorno",
+      text: "Combinado. Vou deixar seu retorno agendado e te chamo na data combinada."
+    },
+    {
+      title: "Cliente vai analisar",
+      text: "Pode analisar com calma. Qual melhor dia para eu te chamar e continuarmos?"
+    },
+    {
+      title: "Sem resposta",
+      text: "Vou deixar um lembrete para retornar depois e nao perdermos essa conversa."
+    }
+  ],
+  finish: [
+    {
+      title: "Resumo final",
+      text: "Vou registrar o resumo do atendimento, proposta e proximo contato para mantermos tudo organizado."
+    },
+    {
+      title: "Encerrar atendimento",
+      text: "Atendimento registrado. Vou seguir com o combinado e manter seu historico atualizado."
+    }
+  ]
+};
 function nowInputDateTime() {
   return new Date().toISOString().slice(0, 16);
 }
@@ -186,6 +264,7 @@ export function GuidedServiceView({
   );
   const activeProducts = useMemo(() => products.filter((product) => product.active !== false), [products]);
   const [selectedClientId, setSelectedClientId] = useState(manageableClients[0]?.id ?? "");
+  const [clientSearch, setClientSearch] = useState("");
   const [need, setNeed] = useState("");
   const [profile, setProfile] = useState<CustomerProfile>("pet shop");
   const [response, setResponse] = useState("");
@@ -198,18 +277,46 @@ export function GuidedServiceView({
   const [isSaving, setIsSaving] = useState(false);
   const [activeStep, setActiveStep] = useState<StepId>("client");
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [areMessagesOpen, setAreMessagesOpen] = useState(false);
   const [productSearch, setProductSearch] = useState("");
+  const [copiedSteps, setCopiedSteps] = useState<Record<StepId, boolean>>({
+    client: false,
+    opening: false,
+    context: false,
+    products: false,
+    quote: false,
+    conversation: false,
+    followUp: false,
+    finish: false
+  });
+  const [stepNotes, setStepNotes] = useState<Record<StepId, string>>({
+    client: "",
+    opening: "",
+    context: "",
+    products: "",
+    quote: "",
+    conversation: "",
+    followUp: "",
+    finish: ""
+  });
 
   const selectedClient = manageableClients.find((client) => client.id === selectedClientId) ?? manageableClients[0];
   const selectedClientActivities = activities.filter((activity) => activity.clientId === selectedClient?.id);
   const selectedClientQuotes = quotes.filter((quote) => quote.clientId === selectedClient?.id);
   const editableQuote = selectedClientQuotes.find((quote) => quote.status === "rascunho") ?? selectedClientQuotes[0];
   const selectedProfile = customerProfiles.find((item) => item.value === profile) ?? customerProfiles[0];
-  const openingTemplate = messageTemplates.find((template) => template.title === "Abertura") ?? messageTemplates[0];
-  const contextTemplate = messageTemplates.find((template) => template.title === "Entender contexto") ?? messageTemplates[0];
-  const conversationTemplate = messageTemplates.find((template) => template.title === "Valores") ?? messageTemplates[0];
-  const followUpTemplate = messageTemplates.find((template) => template.title === "Retorno") ?? messageTemplates[0];
+  const topClientOptions = useMemo(() => {
+    const search = normalizeText(clientSearch.trim());
+    const filtered = search
+      ? manageableClients.filter((client) => normalizeText(`${client.name} ${client.contactName} ${client.phone} ${client.city}`).includes(search))
+      : manageableClients;
+
+    if (selectedClient && !filtered.some((client) => client.id === selectedClient.id)) {
+      return [selectedClient, ...filtered].slice(0, 12);
+    }
+
+    return filtered.slice(0, 12);
+  }, [clientSearch, manageableClients, selectedClient]);
+
 
   const suggestedProducts = useMemo(() => {
     const needWords = normalizeText(need)
@@ -429,6 +536,65 @@ export function GuidedServiceView({
     }
   }
 
+  function quoteSummaryText() {
+    const items = quoteItems.map((item) => {
+      const product = getProduct(item.productId);
+      return `${item.quantity}x ${product?.name ?? "Produto"} - ${currency(item.quantity * item.unitPrice)}`;
+    });
+
+    return [
+      `Cliente: ${selectedClient?.name ?? "pendente"}`,
+      "Itens:",
+      ...(items.length > 0 ? items : ["Nenhum item selecionado"]),
+      `Total: ${currency(quoteTotal)}`
+    ].join("\n");
+  }
+
+  function finalSummaryText() {
+    return [
+      "Resumo do atendimento Pets e tal",
+      `Cliente: ${selectedClient?.name ?? "pendente"}`,
+      `Perfil: ${selectedProfile.label}`,
+      `Necessidade: ${need.trim() || "pendente"}`,
+      `Resposta: ${category} - ${response.trim() || "sem resposta registrada"}`,
+      `Produtos: ${quoteItems.length} item(ns)` ,
+      `Orcamento: ${currency(quoteTotal)}`,
+      `Proximo passo: ${followUpTitle} em ${followUpDueAt ? shortDateTime(followUpDueAt) : "data pendente"}`
+    ].join("\n");
+  }
+
+  function startNewService() {
+    setNeed("");
+    setResponse("");
+    setCategory("interessado");
+    setQuoteItems([]);
+    setFollowUpTitle("Retomar atendimento Pets e tal");
+    setFollowUpDueAt(tomorrowInputDateTime());
+    setStepNotes({
+      client: "",
+      opening: "",
+      context: "",
+      products: "",
+      quote: "",
+      conversation: "",
+      followUp: "",
+      finish: ""
+    });
+    setCopiedSteps({
+      client: false,
+      opening: false,
+      context: false,
+      products: false,
+      quote: false,
+      conversation: false,
+      followUp: false,
+      finish: false
+    });
+    setProductSearch("");
+    setActiveStep("client");
+    setMessage("Novo atendimento iniciado.");
+  }
+
   async function handleSaveQuote() {
     setMessage("");
     setIsSaving(true);
@@ -465,37 +631,82 @@ export function GuidedServiceView({
   const activeStepLabel = serviceSteps[activeStepIndex]?.label ?? "Cliente";
   const progressPercent = Math.round(((activeStepIndex + 1) / serviceSteps.length) * 100);
   const historyItemsCount = localHistory.filter((record) => record.clientId === selectedClient?.id).length + selectedClientActivities.length + selectedClientQuotes.length;
+  const completedSteps = serviceSteps.filter((step) => isStepComplete(step.id)).length;
+  const nextStepLabel = serviceSteps[Math.min(activeStepIndex + 1, serviceSteps.length - 1)]?.label ?? "Finalização";
+  const activeStepMessages = stepMessages[activeStep];
+  const primaryStepMessage = activeStepMessages[0];
+
+  function noteForStep(step: StepId) {
+    if (step === "context") return need;
+    if (step === "conversation") return response;
+    return stepNotes[step];
+  }
+
+  function updateStepNote(step: StepId, value: string) {
+    if (step === "context") {
+      setNeed(value);
+      return;
+    }
+
+    if (step === "conversation") {
+      setResponse(value);
+      return;
+    }
+
+    setStepNotes((current) => ({ ...current, [step]: value }));
+  }
+
+  async function copyStepMessage(step: StepId, text: string) {
+    await copyMessage(text);
+    setCopiedSteps((current) => ({ ...current, [step]: true }));
+  }
 
   function isStepComplete(step: StepId) {
-    if (step === "client") return Boolean(selectedClient);
-    if (step === "opening") return Boolean(selectedClient);
-    if (step === "context") return Boolean(need.trim());
-    if (step === "products") return quoteItems.length > 0;
-    if (step === "quote") return Boolean(editableQuote) || quoteItems.length > 0;
-    if (step === "conversation") return Boolean(response.trim()) || selectedClientActivities.length > 0;
-    if (step === "followUp") return Boolean(followUpTitle.trim() && followUpDueAt);
-    return false;
+    if (step === "client") return Boolean(selectedClient) && copiedSteps.client && Boolean(stepNotes.client.trim());
+    if (step === "opening") return copiedSteps.opening && Boolean(stepNotes.opening.trim());
+    if (step === "context") return copiedSteps.context && Boolean(need.trim());
+    if (step === "products") return copiedSteps.products && quoteItems.length > 0 && Boolean(stepNotes.products.trim());
+    if (step === "quote") return copiedSteps.quote && quoteItems.length > 0 && Boolean(stepNotes.quote.trim());
+    if (step === "conversation") return copiedSteps.conversation && Boolean(response.trim());
+    if (step === "followUp") return copiedSteps.followUp && Boolean(followUpTitle.trim() && followUpDueAt && stepNotes.followUp.trim());
+    return copiedSteps.finish && Boolean(stepNotes.finish.trim());
+  }
+
+  function canOpenStep(step: StepId) {
+    const stepIndex = serviceSteps.findIndex((item) => item.id === step);
+    if (stepIndex <= 0) return true;
+    return serviceSteps.slice(0, stepIndex).every((item) => isStepComplete(item.id));
   }
 
   function stepState(step: StepId) {
+    if (!canOpenStep(step)) return "bloqueada";
     if (step === activeStep) return "atual";
     return isStepComplete(step) ? "concluida" : "pendente";
   }
 
   function goToNextStep() {
-    setActiveStep(serviceSteps[Math.min(activeStepIndex + 1, serviceSteps.length - 1)].id);
+    if (!isStepComplete(activeStep)) {
+      setMessage("Copie uma mensagem, registre a resposta desta etapa e conclua antes de continuar.");
+      return;
+    }
+
+    const nextStep = serviceSteps[Math.min(activeStepIndex + 1, serviceSteps.length - 1)]?.id;
+    if (nextStep && canOpenStep(nextStep)) {
+      setActiveStep(nextStep);
+    }
   }
 
   function handlePrimaryAction() {
     goToNextStep();
   }
 
-  const primaryButtonLabel = "Continuar";
+  const primaryButtonLabel = isStepComplete(activeStep) ? `Continuar para ${nextStepLabel}` : "Concluir etapa";
   function stepSummary(step: StepId) {
+    if (!canOpenStep(step)) return "Conclua a etapa anterior";
     if (step === "client") return selectedClient?.name ?? "Cliente pendente";
-    if (step === "opening") return "Mensagem inicial pronta";
+    if (step === "opening") return noteForStep("opening").trim() || "Abertura pendente";
     if (step === "context") return `Perfil: ${selectedProfile.label}`;
-    if (step === "products") return `${fallbackProducts.length} produto(s) sugerido(s)`;
+    if (step === "products") return `${quoteItems.length} item(ns) selecionado(s)`;
     if (step === "quote") return `${quoteItems.length} item(ns) | ${currency(quoteTotal)}`;
     if (step === "conversation") return response.trim() ? category : `${selectedClientActivities.length} registro(s)`;
     if (step === "followUp") return followUpDueAt ? shortDateTime(followUpDueAt) : "Sem data";
@@ -507,48 +718,102 @@ export function GuidedServiceView({
     children,
     description,
     id,
+    noteLabel,
+    notePlaceholder,
     title
   }: {
     action: string;
     children: ReactNode;
     description: string;
     id: StepId;
+    noteLabel?: string;
+    notePlaceholder?: string;
     title: string;
   }) {
     const isOpen = activeStep === id;
     const state = stepState(id);
     const isComplete = isStepComplete(id);
+    const isLocked = !canOpenStep(id);
+    const stepMessagesForId = stepMessages[id];
 
     return (
-      <section className={isOpen ? "overflow-hidden rounded-lg border border-sky/40 bg-white shadow-sm" : "overflow-hidden rounded-lg border border-black/10 bg-white"}>
+      <section className={isOpen ? "order-first overflow-hidden rounded-xl border border-sky/30 bg-white shadow-soft" : isLocked ? "overflow-hidden rounded-lg border border-black/10 bg-black/[0.02] opacity-70" : "overflow-hidden rounded-lg border border-black/10 bg-white"}>
         <button
-          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-          onClick={() => setActiveStep(id)}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left disabled:cursor-not-allowed"
+          disabled={isLocked}
+          onClick={() => {
+            if (!isLocked) {
+              setActiveStep(id);
+            }
+          }}
           type="button"
         >
           <div className="min-w-0">
-            <p className={isOpen ? "text-xs font-bold uppercase text-sky" : "text-xs font-bold uppercase text-ink/45"}>{state}</p>
+            {isOpen && <p className="text-xs font-black uppercase text-coral">Etapa atual</p>}
+            <p className={isOpen ? "text-xs font-bold uppercase text-sky" : isLocked ? "text-xs font-bold uppercase text-ink/35" : "text-xs font-bold uppercase text-ink/45"}>{state}</p>
             <div className="mt-1 flex items-center gap-2">
               {isComplete && !isOpen && <Check className="h-4 w-4 shrink-0 text-leaf" />}
               <h3 className="truncate text-base font-bold text-ink">{title}</h3>
             </div>
             {!isOpen && <p className="mt-1 truncate text-sm font-semibold text-ink/55">{stepSummary(id)}</p>}
           </div>
-          <span className={isOpen ? "rounded-md bg-sky/10 px-2 py-1 text-xs font-bold text-sky" : "rounded-md bg-black/[0.04] px-2 py-1 text-xs font-bold text-ink/60"}>
-            {isOpen ? "Agora" : isComplete ? "Concluida" : "Abrir"}
+          <span className={isOpen ? "rounded-md bg-sky/10 px-2 py-1 text-xs font-bold text-sky" : isLocked ? "rounded-md bg-black/[0.04] px-2 py-1 text-xs font-bold text-ink/40" : isComplete ? "rounded-md bg-leaf/10 px-2 py-1 text-xs font-bold text-leaf" : "rounded-md bg-black/[0.04] px-2 py-1 text-xs font-bold text-ink/60"}>
+            {isOpen ? "Agora" : isLocked ? "Bloqueada" : isComplete ? "Concluida" : "Abrir"}
           </span>
         </button>
-        <div className={isOpen ? "grid gap-4 border-t border-black/10 p-4" : "hidden"}>
-          <div className="rounded-lg bg-sky/10 p-3">
-            <p className="text-xs font-bold uppercase text-sky">Objetivo da etapa</p>
-            <p className="mt-1 text-sm font-semibold text-ink">{description}</p>
-            <p className="mt-2 text-sm text-ink/65"><strong>Acao principal:</strong> {action}</p>
+        <div className={isOpen ? "grid gap-5 border-t border-black/10 p-5" : "hidden"}>
+          <div className="rounded-xl bg-sky/10 p-4">
+            <p className="text-xs font-bold uppercase text-sky">Objetivo</p>
+            <p className="mt-1 text-base font-bold text-ink">{description}</p>
+            <p className="mt-3 text-sm text-ink/70"><strong>O que fazer agora:</strong> {action}</p>
           </div>
+
+          <div className="grid gap-2">
+            <p className="text-xs font-bold uppercase text-ink/45">Mensagens prontas</p>
+            <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+              {stepMessagesForId.map((template) => (
+                <button
+                  key={template.title}
+                  className="grid gap-1 rounded-lg border border-black/10 px-3 py-2 text-left text-sm hover:border-sky/40"
+                  onClick={() => copyStepMessage(id, template.text)}
+                  type="button"
+                >
+                  <span className="inline-flex items-center gap-2 font-bold text-ink">
+                    <Clipboard className="h-4 w-4" />Copiar: {template.title}
+                  </span>
+                  <span className="text-ink/60">{template.text}</span>
+                </button>
+              ))}
+            </div>
+            <p className={copiedSteps[id] ? "text-xs font-bold text-leaf" : "text-xs font-bold text-coral"}>
+              {copiedSteps[id] ? "Mensagem copiada nesta etapa." : "Copie uma mensagem para liberar o avanco."}
+            </p>
+          </div>
+
           {children}
+
+          <label className="grid gap-2 text-sm font-semibold text-ink">
+            {noteLabel ?? "Resposta ou anotacao da etapa"}
+            <textarea
+              className="min-h-24 rounded-lg border border-black/10 px-3 py-2 text-sm font-normal"
+              placeholder={notePlaceholder ?? "Registre a resposta do cliente ou uma anotacao curta para continuar."}
+              value={noteForStep(id)}
+              onChange={(event) => updateStepNote(id, event.target.value)}
+            />
+          </label>
+
           {id !== "finish" && (
-            <div className="flex justify-end border-t border-black/10 pt-3">
-              <button className="inline-flex h-10 items-center justify-center rounded-lg bg-ink px-4 text-sm font-semibold text-white" onClick={goToNextStep} type="button">
-                Continuar
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/10 pt-3">
+              <p className="text-xs font-semibold text-ink/50">
+                {isComplete ? "Etapa concluida. Voce pode continuar." : "Para continuar: copie uma mensagem e registre a resposta/anotacao."}
+              </p>
+              <button
+                className="inline-flex h-10 items-center justify-center rounded-lg bg-ink px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45"
+                disabled={!isComplete}
+                onClick={goToNextStep}
+                type="button"
+              >
+                Continuar para {nextStepLabel}
               </button>
             </div>
           )}
@@ -556,7 +821,6 @@ export function GuidedServiceView({
       </section>
     );
   }
-
   return (
     <form className="space-y-5 pb-20 lg:pb-0" onSubmit={handleFinishService}>
       <section className="sticky top-0 z-20 rounded-lg border border-black/10 bg-white/95 p-3 shadow-sm backdrop-blur lg:p-4">
@@ -575,7 +839,7 @@ export function GuidedServiceView({
           <div className="min-w-[220px]">
             <div className="flex items-center justify-between text-xs font-bold uppercase text-ink/45">
               <span>Progresso</span>
-              <span>{activeStepIndex + 1}/{serviceSteps.length}</span>
+              <span>{completedSteps}/{serviceSteps.length} concluídas</span>
             </div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-black/[0.06]">
               <div className="h-full rounded-full bg-ink transition-all" style={{ width: `${progressPercent}%` }} />
@@ -583,9 +847,34 @@ export function GuidedServiceView({
           </div>
         </div>
 
+        <div className="mt-3 grid gap-2 md:grid-cols-[minmax(0,1fr)_minmax(240px,360px)]">
+          <label className="grid gap-1 text-xs font-bold uppercase text-ink/45">
+            Buscar cliente no atendimento
+            <input
+              className="h-10 rounded-lg border border-black/10 bg-white px-3 text-sm font-normal normal-case text-ink outline-none focus:ring-2 focus:ring-sky/20"
+              placeholder="Nome, contato, telefone ou cidade"
+              value={clientSearch}
+              onChange={(event) => setClientSearch(event.target.value)}
+            />
+          </label>
+          <label className="grid gap-1 text-xs font-bold uppercase text-ink/45">
+            Cliente selecionado
+            <select
+              className="h-10 rounded-lg border border-black/10 bg-white px-3 text-sm font-normal normal-case text-ink outline-none focus:ring-2 focus:ring-sky/20"
+              value={selectedClient?.id ?? ""}
+              onChange={(event) => setSelectedClientId(event.target.value)}
+            >
+              {topClientOptions.map((client) => (
+                <option key={client.id} value={client.id}>{client.name}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {serviceSteps.map((step) => {
             const state = stepState(step.id);
+            const isLocked = !canOpenStep(step.id);
             return (
               <button
                 key={step.id}
@@ -594,9 +883,16 @@ export function GuidedServiceView({
                     ? "shrink-0 rounded-lg bg-ink px-3 py-2 text-xs font-bold text-white"
                     : state === "concluida"
                       ? "shrink-0 rounded-lg bg-leaf/10 px-3 py-2 text-xs font-bold text-leaf"
-                      : "shrink-0 rounded-lg bg-black/[0.04] px-3 py-2 text-xs font-bold text-ink/55"
+                      : isLocked
+                        ? "shrink-0 cursor-not-allowed rounded-lg bg-black/[0.03] px-3 py-2 text-xs font-bold text-ink/35"
+                        : "shrink-0 rounded-lg bg-black/[0.04] px-3 py-2 text-xs font-bold text-ink/55"
                 }
-                onClick={() => setActiveStep(step.id)}
+                disabled={isLocked}
+                onClick={() => {
+                  if (!isLocked) {
+                    setActiveStep(step.id);
+                  }
+                }}
                 type="button"
               >
                 {step.label}
@@ -618,7 +914,9 @@ export function GuidedServiceView({
             id="client"
             title="Cliente"
             description="Confirmar quem esta sendo atendido e manter o contexto visivel."
-            action="Escolha ou confirme o cliente antes de seguir a conversa."
+            action="Escolha ou confirme o cliente, copie uma mensagem e registre a confirmacao."
+            noteLabel="Confirmacao do cliente"
+            notePlaceholder="Ex.: dados conferidos, cliente pediu continuidade, atendimento retomado..."
           >
             <div className="grid gap-4 md:grid-cols-2">
               <label className="grid gap-2 text-sm font-semibold text-ink">
@@ -649,58 +947,24 @@ export function GuidedServiceView({
           <StepShell
             id="opening"
             title="Abertura"
-            description="Iniciar a conversa com uma mensagem simples e comercial."
-            action="Copie a mensagem de abertura, envie ao cliente e registre a primeira resposta."
+            description="Iniciar a conversa com uma abordagem simples e comercial."
+            action="Copie uma abertura, envie ao cliente e registre a primeira resposta."
+            noteLabel="Resposta inicial do cliente"
+            notePlaceholder="Ex.: pediu catalogo, pediu valores, aceitou ver opcoes, nao respondeu..."
           >
-            <div className="grid gap-3 rounded-lg border border-black/10 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold uppercase text-sky">Mensagem pronta</p>
-                  <p className="mt-1 text-sm text-ink/70">{openingTemplate.text}</p>
-                </div>
-                <button
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-ink px-3 text-sm font-semibold text-white"
-                  onClick={() => copyMessage(openingTemplate.text)}
-                  type="button"
-                >
-                  <Clipboard className="h-4 w-4" />
-                  Copiar
-                </button>
-              </div>
+            <div className="rounded-lg bg-black/[0.03] p-3 text-sm font-semibold text-ink/65">
+              Siga o roteiro: copiar mensagem, enviar, registrar resposta e continuar.
             </div>
-            <label className="grid gap-2 text-sm font-semibold text-ink">
-              Resposta inicial do cliente
-              <textarea
-                className="min-h-20 rounded-lg border border-black/10 px-3 py-2 text-sm font-normal"
-                placeholder="Ex.: respondeu que quer catalogo, pediu valores, quer ver opcoes para loja..."
-                value={response}
-                onChange={(event) => setResponse(event.target.value)}
-              />
-            </label>
           </StepShell>
 
           <StepShell
             id="context"
             title="Contexto"
             description="Entender o perfil do cliente e registrar o que ele precisa."
-            action="Pergunte o contexto, escolha o perfil e escreva um resumo curto da conversa."
+            action="Copie uma pergunta, escolha o perfil e escreva o resumo da conversa."
+            noteLabel="Resumo da conversa"
+            notePlaceholder="Ex.: cliente pediu catalogo, quer orcamento, precisa de produtos para vitrine ou atendimento..."
           >
-            <div className="grid gap-3 rounded-lg border border-black/10 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold uppercase text-sky">Pergunta sugerida</p>
-                  <p className="mt-1 text-sm text-ink/70">{contextTemplate.text}</p>
-                </div>
-                <button
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-ink px-3 text-sm font-semibold text-white"
-                  onClick={() => copyMessage(contextTemplate.text)}
-                  type="button"
-                >
-                  <Clipboard className="h-4 w-4" />
-                  Copiar
-                </button>
-              </div>
-            </div>
             <div className="grid gap-4 md:grid-cols-2">
               <label className="grid gap-2 text-sm font-semibold text-ink">
                 Perfil do cliente
@@ -714,15 +978,6 @@ export function GuidedServiceView({
                   ))}
                 </select>
               </label>
-              <label className="grid gap-2 text-sm font-semibold text-ink md:col-span-2">
-                Resumo da conversa
-                <textarea
-                  className="min-h-24 rounded-lg border border-black/10 px-3 py-2 text-sm font-normal"
-                  placeholder="Ex.: cliente pediu catalogo, quer orcamento, ficou de responder, precisa de produtos para vitrine ou atendimento..."
-                  value={need}
-                  onChange={(event) => setNeed(event.target.value)}
-                />
-              </label>
             </div>
           </StepShell>
 
@@ -730,7 +985,9 @@ export function GuidedServiceView({
             id="products"
             title="Produtos"
             description="Apresentar opcoes sem perder o foco da conversa."
-            action="Pesquise um produto especifico ou use as sugestoes atuais para montar o orcamento."
+            action="Pesquise produtos ou use as sugestoes, adicione ao orcamento e registre o que foi apresentado."
+            noteLabel="Produtos apresentados"
+            notePlaceholder="Ex.: apresentei chaveiros e itens de vitrine; cliente gostou do kit inicial..."
           >
             <label className="grid gap-2 text-sm font-semibold text-ink">
               Pesquisar produto
@@ -822,7 +1079,9 @@ export function GuidedServiceView({
             id="quote"
             title="Orcamento"
             description="Transformar os produtos escolhidos em uma proposta simples."
-            action="Revise itens, quantidades e valores antes de salvar o rascunho."
+            action="Revise itens, quantidades e valores, salve o rascunho e registre o que foi combinado."
+            noteLabel="Anotacao do orcamento"
+            notePlaceholder="Ex.: cliente pediu 3 itens, quer revisar valor, proposta enviada como rascunho..."
           >
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-black/[0.03] p-3">
               <div>
@@ -885,66 +1144,52 @@ export function GuidedServiceView({
                 </p>
               )}
             </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-leaf px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isSaving}
+                onClick={handleSaveQuote}
+                type="button"
+              >
+                <Check className="h-4 w-4" />
+                {editableQuote ? "Atualizar orcamento" : "Gerar orcamento"}
+              </button>
             <button
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-leaf px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={isSaving}
-              onClick={handleSaveQuote}
+              className="inline-flex h-10 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-semibold text-ink"
+              onClick={() => copyMessage(quoteSummaryText())}
               type="button"
             >
-              <Check className="h-4 w-4" />
-              {editableQuote ? "Atualizar orcamento" : "Gerar orcamento"}
+              <Clipboard className="h-4 w-4" />
+              Copiar resumo
             </button>
+            </div>
           </StepShell>
 
           <StepShell
             id="conversation"
             title="Conversa"
             description="Registrar o que o cliente respondeu depois das opcoes apresentadas."
-            action="Pergunte o que ele achou, classifique a resposta e registre no historico."
+            action="Copie uma mensagem, pergunte o que ele achou, classifique e registre no historico."
+            noteLabel="Resposta do cliente"
+            notePlaceholder="Ex.: interessado, pediu valores, quer catalogo, fez objecao, sem resposta..."
           >
             <div className="rounded-lg bg-maize/20 p-3">
               <p className="text-xs font-bold uppercase text-ink/45">Proxima acao</p>
               <p className="mt-1 text-sm font-semibold text-ink">Pergunte ao cliente o que achou das opcoes apresentadas.</p>
             </div>
-            <div className="grid gap-3 rounded-lg border border-black/10 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold uppercase text-sky">Mensagem pronta</p>
-                  <p className="mt-1 text-sm text-ink/70">{conversationTemplate.text}</p>
-                </div>
-                <button
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-ink px-3 text-sm font-semibold text-white"
-                  onClick={() => copyMessage(conversationTemplate.text)}
-                  type="button"
-                >
-                  <Clipboard className="h-4 w-4" />
-                  Copiar
-                </button>
-              </div>
-            </div>
-            <div className="grid gap-3 md:grid-cols-[190px_1fr]">
-              <label className="grid gap-1 text-sm font-semibold text-ink">
-                Categoria
-                <select
-                  className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal"
-                  value={category}
-                  onChange={(event) => setCategory(event.target.value as ResponseCategory)}
-                >
-                  {categories.map((item) => <option key={item} value={item}>{item}</option>)}
-                </select>
-              </label>
-              <label className="grid gap-1 text-sm font-semibold text-ink">
-                Resposta do cliente
-                <textarea
-                  className="min-h-24 rounded-lg border border-black/10 px-3 py-2 text-sm font-normal"
-                  value={response}
-                  onChange={(event) => setResponse(event.target.value)}
-                />
-              </label>
-            </div>
+            <label className="grid gap-1 text-sm font-semibold text-ink">
+              Categoria
+              <select
+                className="h-10 rounded-lg border border-black/10 px-3 text-sm font-normal"
+                value={category}
+                onChange={(event) => setCategory(event.target.value as ResponseCategory)}
+              >
+                {categories.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
             <button
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-sky px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={isSaving}
+              disabled={isSaving || !isStepComplete("conversation")}
               onClick={handleRegisterActivity}
               type="button"
             >
@@ -957,24 +1202,10 @@ export function GuidedServiceView({
             id="followUp"
             title="Follow-up"
             description="Definir quando o proximo contato deve acontecer."
-            action="Combine a data com o cliente e crie o follow-up."
+            action="Copie uma mensagem, combine a data com o cliente e crie o follow-up."
+            noteLabel="Combinado do follow-up"
+            notePlaceholder="Ex.: retornar sexta-feira, cliente vai analisar, chamar depois do pagamento..."
           >
-            <div className="grid gap-3 rounded-lg border border-black/10 p-3">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold uppercase text-sky">Mensagem pronta</p>
-                  <p className="mt-1 text-sm text-ink/70">{followUpTemplate.text}</p>
-                </div>
-                <button
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-ink px-3 text-sm font-semibold text-white"
-                  onClick={() => copyMessage(followUpTemplate.text)}
-                  type="button"
-                >
-                  <Clipboard className="h-4 w-4" />
-                  Copiar
-                </button>
-              </div>
-            </div>
             <div className="grid gap-3 md:grid-cols-2">
               <label className="grid gap-1 text-sm font-semibold text-ink">
                 Titulo
@@ -996,7 +1227,7 @@ export function GuidedServiceView({
             </div>
             <button
               className="inline-flex h-10 items-center gap-2 rounded-lg bg-leaf px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={isSaving}
+              disabled={isSaving || !isStepComplete("followUp")}
               onClick={handleCreateFollowUp}
               type="button"
             >
@@ -1009,7 +1240,9 @@ export function GuidedServiceView({
             id="finish"
             title="Finalizacao"
             description="Conferir o atendimento antes de salvar tudo com as acoes atuais."
-            action="Revise cliente, resumo, produtos, conversa e follow-up. Depois salve o atendimento completo."
+            action="Copie uma mensagem de encerramento, revise o resumo e salve o atendimento completo."
+            noteLabel="Resumo final do atendimento"
+            notePlaceholder="Ex.: atendimento concluido, orcamento montado, follow-up criado para retorno..."
           >
             <div className="rounded-lg bg-black/[0.03] p-4">
               <p className="text-sm font-bold text-ink">Resumo do atendimento</p>
@@ -1022,49 +1255,53 @@ export function GuidedServiceView({
                 <span>Follow-up: {followUpDueAt ? shortDateTime(followUpDueAt) : "pendente"}</span>
               </div>
             </div>
-            <button
-              className="inline-flex h-11 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={isSaving}
-              type="submit"
-            >
-              <Send className="h-4 w-4" />
-              {isSaving ? "Salvando..." : "Salvar atendimento completo"}
-            </button>
-          </StepShell>
-        </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                className="inline-flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-semibold text-ink"
+                onClick={() => copyMessage(finalSummaryText())}
+                type="button"
+              >
+                <Clipboard className="h-4 w-4" />
+                Copiar resumo
+              </button>
+              <button
+                className="inline-flex h-11 items-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isSaving || !isStepComplete("finish")}
+                type="submit"
+              >
+                <Send className="h-4 w-4" />
+                {isSaving ? "Salvando..." : "Encerrar atendimento"}
+              </button>
+              <button
+                className="inline-flex h-11 items-center gap-2 rounded-lg border border-black/10 bg-white px-4 text-sm font-semibold text-ink"
+                onClick={startNewService}
+                type="button"
+              >
+                Iniciar novo atendimento
+              </button>
+            </div>
+          </StepShell>        </div>
 
         <aside className="grid gap-4 self-start xl:sticky xl:top-32">
-          <section className="rounded-lg border border-black/10 bg-white">
-            <button
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
-              onClick={() => setAreMessagesOpen((current) => !current)}
-              type="button"
-            >
-              <div>
-                <h3 className="text-base font-bold text-ink">Mensagens prontas</h3>
-                <p className="text-sm text-ink/55">Roteiro de atendimento: copie a mensagem, registre a resposta e avance.</p>
+          <section className="rounded-lg border border-black/10 bg-white p-4">
+            <p className="text-xs font-bold uppercase text-ink/45">Apoio da etapa atual</p>
+            <h3 className="mt-1 text-base font-bold text-ink">{activeStepLabel}</h3>
+            <p className="mt-2 text-sm text-ink/60">Mensagem rápida para usar agora, sem sair da etapa.</p>
+            {primaryStepMessage && (
+              <div className="mt-3 rounded-lg bg-paper p-3">
+                <p className="text-sm font-bold text-ink">{primaryStepMessage.title}</p>
+                <p className="mt-1 text-sm text-ink/65">{primaryStepMessage.text}</p>
+                <button
+                  className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg bg-ink px-3 text-sm font-semibold text-white"
+                  onClick={() => copyStepMessage(activeStep, primaryStepMessage.text)}
+                  type="button"
+                >
+                  <Clipboard className="h-4 w-4" />
+                  Copiar
+                </button>
               </div>
-              <span className="rounded-md bg-black/[0.04] px-2 py-1 text-xs font-bold text-ink/60">{areMessagesOpen ? "Fechar" : "Abrir"}</span>
-            </button>
-            <div className={areMessagesOpen ? "grid gap-2 border-t border-black/10 p-4" : "hidden border-t border-black/10 p-4 xl:grid xl:gap-2"}>
-              {messageTemplates
-                .filter((template) => !template.profile || template.profile === profile)
-                .map((template) => (
-                  <button
-                    key={template.title}
-                    className="grid gap-1 rounded-lg border border-black/10 px-3 py-2 text-left text-sm hover:border-sky/40"
-                    onClick={() => copyMessage(template.text)}
-                    type="button"
-                  >
-                    <span className="inline-flex items-center gap-2 font-bold text-ink">
-                      <Clipboard className="h-4 w-4" />{template.title}
-                    </span>
-                    <span className="text-ink/60">{template.text}</span>
-                  </button>
-                ))}
-            </div>
+            )}
           </section>
-
           <section className="rounded-lg border border-black/10 bg-white">
             <button
               className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left"
@@ -1111,7 +1348,7 @@ export function GuidedServiceView({
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-black/10 bg-white p-3 shadow-soft lg:hidden">
         <button
           className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-ink px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-          disabled={isSaving}
+          disabled={isSaving || !isStepComplete(activeStep)}
           onClick={handlePrimaryAction}
           type="button"
         >
